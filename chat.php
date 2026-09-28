@@ -261,6 +261,16 @@ body { background: #f0f2f5; color: #111; display: flex; flex-direction: column; 
   }
 
   function pad(n) { return n < 10 ? '0' + n : n; }
+  // Local-time formatter. hhmm() below parses "YYYY-MM-DD HH:MM:SS"
+  // WITHOUT a Z suffix as LOCAL time — so any string we feed it must
+  // already be local, not UTC. Do NOT swap in Date.toISOString() here:
+  // that returns UTC, and stripping the Z silently makes the bubble
+  // stamp read N hours behind the customer's actual clock (N = their
+  // UTC offset).
+  function localStamp(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+         + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
   function hhmm(dstr) {
     try { const d = new Date(dstr.replace(' ', 'T')); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
     catch (e) { return ''; }
@@ -367,7 +377,7 @@ body { background: #f0f2f5; color: #111; display: flex; flex-direction: column; 
     }
     markBusy(true);
     const now = new Date();
-    renderBubble(text, 'incoming', now.toISOString().replace('T', ' ').slice(0, 19), false);
+    renderBubble(text, 'incoming', localStamp(now), false);
     // Remove any lingering quick-reply row after customer replies.
     stream.querySelectorAll('.wc-quick').forEach(el => el.remove());
     scrollBottom();
@@ -429,7 +439,7 @@ body { background: #f0f2f5; color: #111; display: flex; flex-direction: column; 
         });
         scrollBottom();
       } else if (GREETING) {
-        renderBubble(GREETING, 'outgoing', new Date().toISOString().replace('T', ' ').slice(0, 19), false);
+        renderBubble(GREETING, 'outgoing', localStamp(new Date()), false);
       }
       startPolling();
     } catch (err) {
@@ -479,7 +489,7 @@ body { background: #f0f2f5; color: #111; display: flex; flex-direction: column; 
     const previewUrl = URL.createObjectURL(file);
     const now = new Date();
     const bub = renderBubble(caption, 'incoming',
-                             now.toISOString().replace('T', ' ').slice(0, 19),
+                             localStamp(now),
                              false,
                              { mediaUrl: previewUrl, uploading: true });
     stream.querySelectorAll('.wc-quick').forEach(el => el.remove());

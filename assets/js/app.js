@@ -885,6 +885,7 @@
   // ---- Inbox live refresh -----------------------------------------
   const inboxShell = document.querySelector('.inbox-shell[data-poll-scope="inbox"]');
   let inboxPolling = false;
+  let lastInboxHtml = null;
   // Track awaiting count across polls so we can beep + flash the tab title
   // the moment a new customer message lands without anyone replying yet.
   let lastAwaitingCount = null;
@@ -914,9 +915,11 @@
       const list = document.getElementById('inbox-list');
       if (list && typeof data.rows_html === 'string') {
         // Only repaint if content actually changed (avoid scroll jump).
-        if (list.dataset.sig !== data.rows_html.length + ':' + (data.counts.open_total || 0)) {
+        // Compare the HTML itself - a length-only signature missed changes
+        // that kept the same byte count (status flip, new preview text).
+        if (lastInboxHtml !== data.rows_html) {
           list.innerHTML = data.rows_html;
-          list.dataset.sig = data.rows_html.length + ':' + (data.counts.open_total || 0);
+          lastInboxHtml = data.rows_html;
         }
       }
       document.querySelectorAll('.inbox-quickfilters .count[data-count]').forEach((el) => {
@@ -1115,6 +1118,13 @@
     var overlayEl = null;   // singleton forward-modal overlay
     var currentMsg = null;  // .msg element the menu was opened for
 
+    function canDeleteMsgs() {
+      var shell = document.querySelector('.chat-shell[data-user-role]');
+      if (!shell) return true;   // role unknown on this page - server still enforces
+      var role = shell.getAttribute('data-user-role');
+      return role === 'super_admin' || role === 'manager';
+    }
+
     function ensureMenu() {
       if (menuEl) return menuEl;
       menuEl = document.createElement('div');
@@ -1124,7 +1134,8 @@
         + '<button type="button" data-act="copy">Copy</button>'
         + '<button type="button" data-act="reply">Reply</button>'
         + '<button type="button" data-act="note">Note</button>'
-        + '<button type="button" data-act="delete">Delete</button>';
+        // Delete is manager / super admin only (api/message_delete.php).
+        + (canDeleteMsgs() ? '<button type="button" data-act="delete">Delete</button>' : '');
       document.body.appendChild(menuEl);
       menuEl.addEventListener('click', handleAction);
       return menuEl;

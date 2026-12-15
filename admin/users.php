@@ -9,6 +9,18 @@ if (is_post() && ($_POST['action'] ?? '') === 'toggle_status') {
     csrf_check();
     $uid = (int)($_POST['user_id'] ?? 0);
     if ($uid > 0 && $uid !== (int)$current_user['id']) {
+        // Seat-limit guard (same rule as user_edit.php): re-activating
+        // an inactive user takes a seat.
+        $stSt = $db->prepare('SELECT status FROM users WHERE id = ? AND company_id = ?');
+        $stSt->execute([$uid, $companyId]);
+        if ((string)$stSt->fetchColumn() === 'inactive') {
+            $cstmt = $db->prepare('SELECT plan FROM companies WHERE id = ?');
+            $cstmt->execute([$companyId]);
+            $plan = (string)($cstmt->fetchColumn() ?: 'starter');
+            if (company_user_count($companyId) >= plan_seat_limit($plan)) {
+                redirect('/admin/users.php?err=seat_limit');
+            }
+        }
         $stmt = $db->prepare(
             'UPDATE users
              SET status = IF(status = "active", "inactive", "active")
@@ -74,6 +86,9 @@ if ($seatFull) {
 
 layout_start($current_user, 'Users', 'users');
 ?>
+<?php if (($_GET['err'] ?? '') === 'seat_limit'): ?>
+  <div class="alert alert-error">Seat limit reached (<?= (int)$seatUsed ?> / <?= (int)$seatLimit ?> on <?= e(ucfirst($plan)) ?>). Deactivate someone or upgrade before re-activating a user.</div>
+<?php endif; ?>
 <div class="card">
   <div class="card-head">
     <h2>Portal users</h2>

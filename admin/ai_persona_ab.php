@@ -138,7 +138,11 @@ layout_start($current_user, 'A/B test AI personas', 'ai_persona_ab');
   <?php if (!$aiOn): ?>
     <div class="alert alert-error">
       AI isn't enabled or an API key is missing. Configure in
+      <?php if (($current_user['role'] ?? '') === 'super_admin'): ?>
       <a href="/admin/ai_settings.php">Admin → AI Settings</a> first.
+      <?php else: ?>
+      Admin → AI Settings first (ask your workspace owner).
+      <?php endif; ?>
     </div>
   <?php endif; ?>
   <?php if ($formErr): ?><div class="alert alert-error"><?= e($formErr) ?></div><?php endif; ?>

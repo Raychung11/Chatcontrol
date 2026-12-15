@@ -37,6 +37,14 @@ $branches = $db->prepare('SELECT id, name FROM branches WHERE company_id = ? AND
 $branches->execute([$companyId]);
 $branches = $branches->fetchAll();
 
+// A posted branch_id must belong to this workspace (0 = none).
+$branchOk = function (int $branchId) use ($db, $companyId): bool {
+    if ($branchId <= 0) return true;
+    $c = $db->prepare('SELECT 1 FROM branches WHERE id = ? AND company_id = ? LIMIT 1');
+    $c->execute([$branchId, $companyId]);
+    return (bool)$c->fetchColumn();
+};
+
 if (is_post()) {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
@@ -51,6 +59,7 @@ if (is_post()) {
         $qty      = max(1, min(100, (int)($_POST['quantity'] ?? 1)));
 
         $created = 0;
+        if (!$branchOk($branchId)) { $err = 'Branch not found.'; $qty = 0; }
         for ($i = 0; $i < $qty; $i++) {
             // 16 hex chars = 64 bits of entropy. Enough headroom that
             // even with a billion cards the collision probability is
@@ -93,6 +102,9 @@ if (is_post()) {
         $campaign = trim((string)($_POST['campaign']     ?? ''));
         $enabled  = !empty($_POST['enabled']) ? 1 : 0;
 
+        if (!$branchOk($branchId)) {
+            $err = 'Branch not found.';
+        } else {
         $db->prepare(
             'UPDATE nfc_cards
              SET label = ?, table_number = ?, branch_id = ?, campaign = ?, enabled = ?
@@ -106,6 +118,7 @@ if (is_post()) {
             $cardId, $companyId,
         ]);
         $msg = 'Card updated.';
+        }
     } elseif ($action === 'delete') {
         $cardId = (int)($_POST['card_id'] ?? 0);
         // Scope the DELETE by company_id so a forged form can't drop
@@ -177,7 +190,11 @@ $baseUrl = defined('APP_BASE_URL') && APP_BASE_URL !== ''
   <?php if (!$webChatChannel): ?>
     <div class="alert alert-warning">
       This workspace has no active web-chat channel yet. Cards need one to land customers in.
-      <a href="/admin/channels.php">Set up a Web chat channel →</a>
+      <?php if (($current_user['role'] ?? '') === 'super_admin'): ?>
+        <a href="/admin/channels.php">Set up a Web chat channel →</a>
+      <?php else: ?>
+        Ask your workspace owner to set up a Web chat channel.
+      <?php endif; ?>
     </div>
   <?php else: ?>
     <div class="nfc-hero">

@@ -72,7 +72,7 @@ try {
 $today = date('Y-m-d');
 $kpi = $db->prepare(
     "SELECT COUNT(*) AS orders_today,
-            SUM(total) AS revenue_today,
+            SUM(CASE WHEN status <> 'cancelled' THEN total ELSE 0 END) AS revenue_today,
             SUM(status = 'new')        AS new_count,
             SUM(status = 'processing') AS processing_count
      FROM fnb_orders

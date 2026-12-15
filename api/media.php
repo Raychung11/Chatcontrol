@@ -19,9 +19,12 @@ $baseDir = realpath(__DIR__ . '/..') . '/uploads';
 
 if ($msg !== '') {
     $stmt = aiserve_db()->prepare(
-        'SELECT m.*, c.company_id AS conv_company_id, c.assigned_user_id, c.department_id
+        'SELECT m.*, c.company_id AS conv_company_id, c.assigned_user_id, c.department_id,
+                c.channel_id AS conv_channel_id, c.contact_id AS conv_contact_id,
+                ct.branch_id AS contact_branch_id
          FROM messages m
          INNER JOIN conversations c ON c.id = m.conversation_id
+         LEFT  JOIN contacts ct ON ct.id = c.contact_id
          WHERE m.id = ? LIMIT 1'
     );
     $stmt->execute([(int)$msg]);
@@ -33,6 +36,9 @@ if ($msg !== '') {
         'company_id'       => $row['conv_company_id'],
         'assigned_user_id' => $row['assigned_user_id'],
         'department_id'    => $row['department_id'],
+        'channel_id'       => $row['conv_channel_id'],
+        'contact_id'       => $row['conv_contact_id'],
+        'contact_branch_id'=> $row['contact_branch_id'],
     ])) {
         http_response_code(403); exit('Forbidden.');
     }

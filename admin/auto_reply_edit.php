@@ -61,9 +61,17 @@ if (is_post()) {
     $mediaName = (string)($row['media_filename'] ?? '');
     $mediaMime = (string)($row['media_mime'] ?? '');
 
+    // Older duplicates may share one media file with this rule — only delete
+    // a file from disk when no other rule still points at it.
+    $mediaUsedElsewhere = function (string $path) use ($db, $id): bool {
+        $s = $db->prepare('SELECT COUNT(*) FROM auto_replies WHERE media_path = ? AND id <> ?');
+        $s->execute([$path, $id]);
+        return (int)$s->fetchColumn() > 0;
+    };
+
     if (!$err && !empty($_POST['remove_media'])) {
         // Delete file on disk when the user unchecks the attach box.
-        if ($mediaPath && file_exists($mediaPath)) @unlink($mediaPath);
+        if ($mediaPath && file_exists($mediaPath) && !$mediaUsedElsewhere($mediaPath)) @unlink($mediaPath);
         $mediaKind = 'none'; $mediaPath = ''; $mediaName = ''; $mediaMime = '';
     }
 
@@ -123,7 +131,8 @@ if (is_post()) {
                     } else {
                         @chmod($dest, 0640);
                         // Replace any old file this rule was pointing at.
-                        if ($mediaPath && file_exists($mediaPath) && $mediaPath !== $dest) @unlink($mediaPath);
+                        if ($mediaPath && file_exists($mediaPath) && $mediaPath !== $dest
+                            && !$mediaUsedElsewhere($mediaPath)) @unlink($mediaPath);
                         $mediaKind = $kind;
                         $mediaPath = $dest;
                         $mediaName = $origNm;

@@ -37,11 +37,15 @@ if (is_post()) {
     $customerName = trim((string)($_POST['customer_name'] ?? ''));
     $customerPhone= trim((string)($_POST['customer_phone'] ?? ''));
     $address      = trim((string)($_POST['delivery_address'] ?? ''));
-    $deliveryNotes= trim((string)($_POST['delivery_notes'] ?? ''));
+    // Dine-in posts its table number in its own field (both used to be
+    // named delivery_notes, and the hidden dine-in one always won).
+    $deliveryNotes= $orderType === 'dine_in'
+        ? trim((string)($_POST['dine_in_table'] ?? ''))
+        : trim((string)($_POST['delivery_notes'] ?? ''));
     $pickupTime   = trim((string)($_POST['pickup_time'] ?? ''));
     $branchId     = (int)($_POST['branch_id']        ?? 0);
     $notes        = trim((string)($_POST['notes']    ?? ''));
-    $deliveryFee  = (float)($_POST['delivery_fee']   ?? 0);
+    $deliveryFee  = max(0.0, (float)($_POST['delivery_fee'] ?? 0));
     $cartJson     = (string)($_POST['cart']          ?? '[]');
     $cart         = json_decode($cartJson, true);
 
@@ -359,7 +363,7 @@ layout_start($current_user, 'New order', 'fnb_orders');
         </div>
         <div id="oe-dinein" style="display:none;">
           <label>Table number / area
-            <input type="text" name="delivery_notes" maxlength="500" placeholder="e.g. Table 5, Booth 3, Bar seat 2">
+            <input type="text" name="dine_in_table" maxlength="500" placeholder="e.g. Table 5, Booth 3, Bar seat 2">
             <small class="muted">Shows on the kitchen ticket so servers know where to bring it.</small>
           </label>
         </div>

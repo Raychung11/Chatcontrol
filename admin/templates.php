@@ -78,12 +78,17 @@ if (is_post()) {
     if ($action === 'set_status') {
         $tid    = (int)($_POST['id'] ?? 0);
         $status = (string)($_POST['status'] ?? '');
-        if (in_array($status, ['draft', 'pending', 'approved', 'rejected'], true)) {
-            $db->prepare('UPDATE message_templates SET status = ? WHERE id = ? AND company_id = ?')
-               ->execute([$status, $tid, $companyId]);
-            log_activity($companyId, (int)$current_user['id'], 'template_status_changed', 'template', $tid, 'status=' . $status);
+        if (in_array($status, ['draft', 'pending', 'approved', 'rejected', 'paused'], true)) {
+            try {
+                $db->prepare('UPDATE message_templates SET status = ? WHERE id = ? AND company_id = ?')
+                   ->execute([$status, $tid, $companyId]);
+                log_activity($companyId, (int)$current_user['id'], 'template_status_changed', 'template', $tid, 'status=' . $status);
+            } catch (PDOException $e) {
+                // 'pending' needs sql/migration_phase64.sql; don't 500 before it runs.
+                $err = 'Could not set status "' . $status . '" — the database needs the latest migration (phase 64).';
+            }
         }
-        redirect('/admin/templates.php');
+        if ($err === '') redirect('/admin/templates.php');
     }
 
     if ($action === 'bulk_delete' || $action === 'bulk_status') {
@@ -97,13 +102,17 @@ if (is_post()) {
             log_activity($companyId, (int)$current_user['id'], 'templates_bulk_deleted', null, null, 'count=' . count($ids));
         } else {
             $newStatus = (string)($_POST['bulk_status_value'] ?? '');
-            if (in_array($newStatus, ['draft','pending','approved','rejected'], true)) {
-                $st = $db->prepare("UPDATE message_templates SET status = ? WHERE company_id = ? AND id IN ($placeholders)");
-                $st->execute(array_merge([$newStatus, $companyId], $ids));
-                log_activity($companyId, (int)$current_user['id'], 'templates_bulk_status', null, null, 'status=' . $newStatus . ' count=' . count($ids));
+            if (in_array($newStatus, ['draft','pending','approved','rejected','paused'], true)) {
+                try {
+                    $st = $db->prepare("UPDATE message_templates SET status = ? WHERE company_id = ? AND id IN ($placeholders)");
+                    $st->execute(array_merge([$newStatus, $companyId], $ids));
+                    log_activity($companyId, (int)$current_user['id'], 'templates_bulk_status', null, null, 'status=' . $newStatus . ' count=' . count($ids));
+                } catch (PDOException $e) {
+                    $err = 'Could not set status "' . $newStatus . '" — the database needs the latest migration (phase 64).';
+                }
             }
         }
-        redirect('/admin/templates.php');
+        if ($err === '') redirect('/admin/templates.php');
     }
 
     if ($action === 'seed') {
@@ -168,7 +177,7 @@ if ($fSearch !== '') {
     $like = '%' . $fSearch . '%';
     $params[] = $like; $params[] = $like;
 }
-if (in_array($fStatus, ['draft', 'pending', 'approved', 'rejected'], true)) {
+if (in_array($fStatus, ['draft', 'pending', 'approved', 'rejected', 'paused'], true)) {
     $where[] = 'status = ?'; $params[] = $fStatus;
 }
 if ($fLang !== '') {
@@ -306,6 +315,7 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
 <div class="tpl-wrap">
 
   <div class="card">
+    <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
     <?php if ($seeded !== null && $seeded > 0): ?>
       <div class="alert alert-success">Added <?= (int)$seeded ?> starter template<?= $seeded === 1 ? '' : 's' ?>. Review each, tweak if needed, then submit to Meta for approval.</div>
     <?php elseif ($seeded === 0): ?>
@@ -346,7 +356,7 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
         <a class="tpl-chip <?= $fStatus === '' ? 'active' : '' ?>" href="?<?= http_build_query(array_filter(['q'=>$fSearch,'language'=>$fLang,'category'=>$fCategory])) ?>">
           All <span class="n"><?= count($allT) ?></span>
         </a>
-        <?php foreach (['approved', 'pending', 'draft', 'rejected'] as $st): $n = (int)($byStatus[$st] ?? 0); ?>
+        <?php foreach (['approved', 'pending', 'draft', 'paused', 'rejected'] as $st): $n = (int)($byStatus[$st] ?? 0); ?>
           <?php if ($n === 0) continue; ?>
           <a class="tpl-chip <?= $fStatus === $st ? 'active' : '' ?>"
              href="?<?= http_build_query(array_filter(['q'=>$fSearch,'status'=>$st,'language'=>$fLang,'category'=>$fCategory])) ?>">
@@ -365,7 +375,7 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
         <label>Status
           <select name="status" onchange="this.form.submit()">
             <option value="">Any status</option>
-            <?php foreach (['approved', 'pending', 'draft', 'rejected'] as $st): ?>
+            <?php foreach (['approved', 'pending', 'draft', 'paused', 'rejected'] as $st): ?>
               <option value="<?= $st ?>" <?= $fStatus === $st ? 'selected' : '' ?>><?= e(ucfirst($st)) ?></option>
             <?php endforeach; ?>
           </select>
@@ -416,18 +426,22 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
 
       <!-- Bulk action bar (hidden until something is selected) -->
       <?php if (user_can_edit_settings($current_user)): ?>
+        <!-- Bulk form sits on its own (not wrapping the table) so the per-row
+             forms below aren't nested inside it; bulk controls join it via form="". -->
         <form id="tpl-bulk-form" method="post">
           <?= csrf_field() ?>
+        </form>
           <div id="tpl-bulk-bar" style="display:none; background: #eef7f0; border:1px solid #cfe6d7; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <strong id="tpl-bulk-count">0</strong> selected.
-            <select name="bulk_status_value">
+            <select name="bulk_status_value" form="tpl-bulk-form">
               <option value="approved">Mark as approved</option>
               <option value="pending">Mark as pending</option>
               <option value="draft">Mark as draft</option>
+              <option value="paused">Mark as paused</option>
               <option value="rejected">Mark as rejected</option>
             </select>
-            <button type="submit" class="btn btn-sm" name="action" value="bulk_status">Change status</button>
-            <button type="submit" class="btn btn-sm btn-danger" name="action" value="bulk_delete"
+            <button type="submit" class="btn btn-sm" name="action" value="bulk_status" form="tpl-bulk-form">Change status</button>
+            <button type="submit" class="btn btn-sm btn-danger" name="action" value="bulk_delete" form="tpl-bulk-form"
                     onclick="return confirm('Delete the selected templates? This cannot be undone.');">
               Delete selected
             </button>
@@ -456,7 +470,7 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
               ?>
                 <tr>
                   <td>
-                    <input type="checkbox" class="tpl-check" name="selected[]" value="<?= $tid ?>" onchange="tplBulkSync();">
+                    <input type="checkbox" class="tpl-check" name="selected[]" value="<?= $tid ?>" form="tpl-bulk-form" onchange="tplBulkSync();">
                   </td>
                   <td><code><?= e($t['template_name']) ?></code></td>
                   <td><?= e($t['category'] ?? '—') ?></td>
@@ -478,7 +492,7 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
                         <input type="hidden" name="action" value="set_status">
                         <input type="hidden" name="id" value="<?= $tid ?>">
                         <select name="status" onchange="this.form.submit()">
-                          <?php foreach (['draft','pending','approved','rejected'] as $st): ?>
+                          <?php foreach (['draft','pending','approved','paused','rejected'] as $st): ?>
                             <option value="<?= $st ?>" <?= (string)$t['status'] === $st ? 'selected' : '' ?>>
                               <?= e(ucfirst($st)) ?>
                             </option>
@@ -519,7 +533,6 @@ $seeded = isset($_GET['seeded']) ? (int)$_GET['seeded'] : null;
               <?php endforeach; ?>
             </tbody>
           </table>
-        </form>
       <?php else: ?>
         <!-- Read-only for non-admins: table without checkboxes / status dropdown -->
         <table class="data-table">

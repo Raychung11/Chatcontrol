@@ -30,6 +30,12 @@ $channels = $db->prepare(
 );
 $channels->execute([$companyId]);
 $channels = $channels->fetchAll();
+// Channel-restricted agents may only start chats on their own channels.
+$allowedChannelIds = user_visible_channel_ids($current_user);
+if ($allowedChannelIds !== null) {
+    $channels = array_values(array_filter($channels,
+        fn($ch) => in_array((int)$ch['id'], $allowedChannelIds, true)));
+}
 
 if (!$channels) {
     layout_start($current_user, 'New chat', 'inbox');
@@ -110,9 +116,13 @@ layout_start($current_user, 'New chat', 'inbox');
       </div>
       <?php if (!$templates): ?>
         <div class="alert alert-error">
-          No approved templates yet. Add one in
-          <a href="/admin/templates.php">Admin → Templates</a>, get Meta to approve it,
-          then come back here.
+          No approved templates yet.
+          <?php if (in_array($current_user['role'] ?? '', ['super_admin', 'manager'], true)): ?>
+            Add one in <a href="/admin/templates.php">Admin → Templates</a>, get Meta to approve it,
+            then come back here.
+          <?php else: ?>
+            Ask your manager to add one and get Meta to approve it.
+          <?php endif; ?>
         </div>
       <?php else: ?>
         <label>Template

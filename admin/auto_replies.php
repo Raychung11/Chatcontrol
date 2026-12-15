@@ -50,6 +50,18 @@ if (is_post()) {
             $src = $s->fetch();
             if ($src) {
                 $newName = $src['name'] . ' (copy)';
+                // Give the copy its own media file so removing/replacing the
+                // attachment on one rule can't delete the other's file.
+                $newMediaPath = $src['media_path'];
+                if (!empty($src['media_path']) && is_file((string)$src['media_path'])) {
+                    $srcPath  = (string)$src['media_path'];
+                    $copyPath = dirname($srcPath) . '/' . bin2hex(random_bytes(6)) . '_'
+                              . preg_replace('/^[0-9a-f]{12}_/', '', basename($srcPath));
+                    if (@copy($srcPath, $copyPath)) {
+                        @chmod($copyPath, 0640);
+                        $newMediaPath = $copyPath;
+                    }
+                }
                 $db->prepare(
                     'INSERT INTO auto_replies
                         (company_id, channel_id, name, match_type, match_value, reply_text,
@@ -59,37 +71,29 @@ if (is_post()) {
                 )->execute([
                     $companyId, $src['channel_id'], $newName,
                     $src['match_type'], $src['match_value'], $src['reply_text'],
-                    $src['media_kind'], $src['media_path'], $src['media_filename'], $src['media_mime'],
+                    $src['media_kind'], $newMediaPath, $src['media_filename'], $src['media_mime'],
                     (int)$src['priority'] + 1, (int)$src['cooldown_min'],
                     (int)$current_user['id'],
                 ]);
                 log_activity($companyId, (int)$current_user['id'], 'auto_reply_duplicated', 'auto_reply', $id);
             }
         } elseif ($action === 'move_up' || $action === 'move_down') {
-            // Swap priority with the neighbor rule (asc by priority = higher-priority
-            // rules first). "Up" means smaller priority number, "Down" larger.
-            $s = $db->prepare('SELECT priority FROM auto_replies WHERE id = ?');
-            $s->execute([$id]);
-            $curPriority = (int)$s->fetchColumn();
-
-            $neighborStmt = $db->prepare(
-                'SELECT id, priority FROM auto_replies
-                 WHERE company_id = ? AND priority ' . ($action === 'move_up' ? '<' : '>') . ' ?
-                 ORDER BY priority ' . ($action === 'move_up' ? 'DESC' : 'ASC') . ' LIMIT 1'
-            );
-            $neighborStmt->execute([$companyId, $curPriority]);
-            $neighbor = $neighborStmt->fetch();
-            if ($neighbor) {
+            // Order by (priority, id) — the same order the matcher uses — swap
+            // the rule with its neighbour, then renumber 1..N so ties (every
+            // fresh rule defaults to the same priority) can't block a move.
+            $s = $db->prepare('SELECT id FROM auto_replies WHERE company_id = ? ORDER BY priority ASC, id ASC');
+            $s->execute([$companyId]);
+            $order = array_map('intval', $s->fetchAll(PDO::FETCH_COLUMN));
+            $pos   = array_search($id, $order, true);
+            $swap  = $action === 'move_up' ? $pos - 1 : $pos + 1;
+            if ($pos !== false && $swap >= 0 && $swap < count($order)) {
+                [$order[$pos], $order[$swap]] = [$order[$swap], $order[$pos]];
                 $upd = $db->prepare('UPDATE auto_replies SET priority = ? WHERE id = ? AND company_id = ?');
-                // Ensure distinct values even if the current and neighbor share the
-                // same priority (default 100 for every fresh rule).
-                $newSelf     = (int)$neighbor['priority'];
-                $newNeighbor = $curPriority;
-                if ($newSelf === $newNeighbor) {
-                    $newSelf     = $action === 'move_up' ? $curPriority - 1 : $curPriority + 1;
+                $db->beginTransaction();
+                foreach ($order as $i => $rid) {
+                    $upd->execute([$i + 1, $rid, $companyId]);
                 }
-                $upd->execute([$newSelf, $id, $companyId]);
-                $upd->execute([$newNeighbor, (int)$neighbor['id'], $companyId]);
+                $db->commit();
                 log_activity($companyId, (int)$current_user['id'], 'auto_reply_reordered', 'auto_reply', $id);
             }
         }
@@ -382,13 +386,16 @@ layout_start($current_user, 'Auto replies', 'auto_replies');
       </p>
     <?php else: ?>
 
+      <!-- Bulk form stands alone so the per-row forms aren't nested inside
+           it; bulk controls and checkboxes join it via form="ar-bulk-form". -->
       <form id="ar-bulk-form" method="post">
         <?= csrf_field() ?>
+      </form>
         <div id="ar-bulk-bar" style="display:none; background: #eef7f0; border:1px solid #cfe6d7; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; align-items:center; gap:8px; flex-wrap:wrap;">
           <strong id="ar-bulk-count">0</strong> selected.
-          <button type="submit" class="btn btn-sm" name="action" value="bulk_enable">Enable</button>
-          <button type="submit" class="btn btn-sm" name="action" value="bulk_disable">Disable</button>
-          <button type="submit" class="btn btn-sm btn-danger" name="action" value="bulk_delete"
+          <button type="submit" class="btn btn-sm" name="action" value="bulk_enable" form="ar-bulk-form">Enable</button>
+          <button type="submit" class="btn btn-sm" name="action" value="bulk_disable" form="ar-bulk-form">Disable</button>
+          <button type="submit" class="btn btn-sm btn-danger" name="action" value="bulk_delete" form="ar-bulk-form"
                   onclick="return confirm('Delete the selected rules? Uploaded media files are not removed.');">
             Delete
           </button>
@@ -413,7 +420,7 @@ layout_start($current_user, 'Auto replies', 'auto_replies');
           <tbody>
             <?php foreach ($rows as $r): $rid = (int)$r['id']; ?>
               <tr>
-                <td><input type="checkbox" class="ar-check" name="selected[]" value="<?= $rid ?>" onchange="arBulkSync();"></td>
+                <td><input type="checkbox" class="ar-check" name="selected[]" value="<?= $rid ?>" form="ar-bulk-form" onchange="arBulkSync();"></td>
                 <td>
                   <span style="font-weight:600; margin-right:4px;"><?= (int)$r['priority'] ?></span>
                 </td>
@@ -493,7 +500,6 @@ layout_start($current_user, 'Auto replies', 'auto_replies');
             <?php endforeach; ?>
           </tbody>
         </table>
-      </form>
     <?php endif; ?>
   </div>
 </div>

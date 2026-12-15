@@ -93,6 +93,11 @@ if (!$result['ok']) {
     json_response($result, 502);
 }
 
+// Billing: log this AI call against the workspace.
+require_once __DIR__ . '/../inc/ai_billing.php';
+ai_log_usage((int)$user['company_id'], $conversationId, 'summarize',
+    $result['usage'] ?? null, $result['model'] ?? null);
+
 log_activity((int)$user['company_id'], (int)$user['id'], 'ai_summary_generated',
     'conversation', $conversationId,
     'model=' . ($result['model'] ?? '?') . ' tokens=' . json_encode($result['usage'] ?? []));

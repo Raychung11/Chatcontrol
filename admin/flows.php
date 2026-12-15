@@ -139,7 +139,7 @@ layout_start($current_user, 'Message flows', 'flows');
         $disabled = !empty($tpl['requires_fnb']) && !fnb_module_active($companyId);
       ?>
         <form method="post"
-              onsubmit="return confirm('Apply the &quot;<?= e($tpl['name']) ?>&quot; template?<?= '\n\n' ?>' + (this.go_live.checked ? '✅ Will ship LIVE immediately with a new-conversation trigger.' : '📝 Will land as DRAFT with a keyword trigger — you review and activate.'));"
+              onsubmit="return confirm(<?= e(json_encode('Apply the "' . $tpl['name'] . "\" template?\n\n", JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT)) ?> + (this.go_live.checked ? '✅ Will ship LIVE immediately with a new-conversation trigger.' : '📝 Will land as DRAFT with a keyword trigger — you review and activate.'));"
               style="background:#fff; border:1px solid #e3e8ee; border-radius:10px; padding:12px 14px; margin:0;">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="apply_template">

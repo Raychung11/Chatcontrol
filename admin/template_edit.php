@@ -28,7 +28,7 @@ if (is_post()) {
         $err = 'Template name must use lowercase letters, numbers, and underscores only.';
     } elseif ($body === '') {
         $err = 'Body text is required.';
-    } elseif (!in_array($status, ['draft','approved','rejected','paused'], true)) {
+    } elseif (!in_array($status, ['draft','pending','approved','rejected','paused'], true)) {
         $err = 'Invalid status.';
     } else {
         try {
@@ -104,7 +104,7 @@ layout_start($current_user, $tpl ? 'Edit template' : 'New template', 'templates'
     </label>
     <label>Status
       <select name="status">
-        <?php foreach (['draft','approved','rejected','paused'] as $s): ?>
+        <?php foreach (['draft','pending','approved','rejected','paused'] as $s): ?>
           <option value="<?= $s ?>" <?= ($tpl['status'] ?? 'draft') === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
         <?php endforeach; ?>
       </select>

@@ -32,6 +32,16 @@ if (!$flow) { http_response_code(404); exit('Flow not found.'); }
 $msg = '';
 $err = '';
 
+// True when $nid is a node of THIS flow (which is already scoped to the
+// user's company above). Guards every posted node id so a crafted POST
+// can't touch or point at another workspace's nodes.
+$nodeInFlow = function (int $nid) use ($db, $flowId): bool {
+    if ($nid <= 0) return false;
+    $st = $db->prepare('SELECT 1 FROM flow_nodes WHERE id = ? AND flow_id = ? LIMIT 1');
+    $st->execute([$nid, $flowId]);
+    return (bool)$st->fetchColumn();
+};
+
 if (is_post()) {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
@@ -44,6 +54,7 @@ if (is_post()) {
         $status  = (string)($_POST['status'] ?? 'draft');
         if (!in_array($trigger, ['new_conversation','keyword','manual'], true)) $trigger = 'new_conversation';
         if (!in_array($status,  ['draft','active','paused'], true)) $status = 'draft';
+        if ($entryId > 0 && !$nodeInFlow($entryId)) $entryId = 0;
         if ($name === '') { $err = 'Name is required.'; }
         else {
             $db->prepare(
@@ -68,6 +79,7 @@ if (is_post()) {
                                'fnb_send_menu','fnb_cart_add','fnb_cart_show','fnb_create_order','fnb_order_status'], true)) {
             $type = 'send_message';
         }
+        if ($nextId > 0 && !$nodeInFlow($nextId)) $nextId = 0;
         $cfg = flow_edit_pack_config($type, $_POST);
         $db->prepare(
             'UPDATE flow_nodes
@@ -85,8 +97,9 @@ if (is_post()) {
         $msg = 'Node deleted.';
     } elseif ($action === 'save_edges') {
         $nodeId = (int)($_POST['node_id'] ?? 0);
+        if (!$nodeInFlow($nodeId)) { http_response_code(404); exit('Node not found.'); }
         // Wipe + re-insert branch edges from the sub-form.
-        $db->prepare('DELETE FROM flow_edges WHERE from_node_id = ?')->execute([$nodeId]);
+        $db->prepare('DELETE FROM flow_edges WHERE from_node_id = ? AND flow_id = ?')->execute([$nodeId, $flowId]);
         $ins = $db->prepare(
             'INSERT INTO flow_edges (flow_id, from_node_id, to_node_id, condition_type, condition_value, sort_order)
              VALUES (?, ?, ?, ?, ?, ?)'
@@ -96,7 +109,7 @@ if (is_post()) {
             $toId  = (int)($r['to_node_id'] ?? 0);
             $ctype = (string)($r['condition_type'] ?? 'keyword');
             $cval  = trim((string)($r['condition_value'] ?? ''));
-            if ($toId <= 0) continue;
+            if ($toId <= 0 || !$nodeInFlow($toId)) continue;
             if (!in_array($ctype, ['keyword','default'], true)) $ctype = 'keyword';
             if ($ctype === 'keyword' && $cval === '') continue;
             $ins->execute([$flowId, $nodeId, $toId, $ctype, $cval ?: null, (int)$i]);
@@ -553,7 +566,7 @@ layout_start($current_user, 'Edit flow · ' . $flow['name'], 'flows');
             $currentNextId = (int)($n['next_node_id'] ?? 0);
           ?>
           <label>Next node
-            <select name="next_node_id" data-next-node-select>
+            <select name="next_node_id" data-next-node-select="<?= (int)$n['id'] ?>">
               <option value="0">— end after this step —</option>
               <?php foreach ($nodes as $n2):
                 if ((int)$n2['id'] === (int)$n['id']) continue; ?>
@@ -564,7 +577,7 @@ layout_start($current_user, 'Edit flow · ' . $flow['name'], 'flows');
             </select>
           </label>
           <?php if ($expectsDownstream): ?>
-            <div data-next-node-warn
+            <div data-next-node-warn="<?= (int)$n['id'] ?>"
                  style="margin:-8px 0 10px 0; padding:8px 10px; border-radius:6px;
                         background:#fef3c7; border:1px solid #fcd34d; color:#78350f;
                         font-size:13px; <?= $currentNextId === 0 ? '' : 'display:none;' ?>">
@@ -574,8 +587,8 @@ layout_start($current_user, 'Edit flow · ' . $flow['name'], 'flows');
             </div>
             <script>
               (function () {
-                var sel  = document.querySelector('[data-next-node-select]');
-                var warn = document.querySelector('[data-next-node-warn]');
+                var sel  = document.querySelector('[data-next-node-select="<?= (int)$n['id'] ?>"]');
+                var warn = document.querySelector('[data-next-node-warn="<?= (int)$n['id'] ?>"]');
                 if (!sel || !warn) return;
                 sel.addEventListener('change', function () {
                   warn.style.display = (parseInt(sel.value, 10) === 0) ? '' : 'none';

@@ -32,6 +32,8 @@ if (is_post()) {
         log_activity($companyId, (int)$current_user['id'], 'broadcast_paused', 'broadcast', $bid);
     } elseif ($action === 'cancel' && in_array($b['status'], ['draft','running','paused'], true)) {
         $db->prepare('UPDATE broadcasts SET status = "cancelled", completed_at = NOW() WHERE id = ?')->execute([$bid]);
+        $db->prepare('UPDATE broadcast_recipients SET status = "skipped", error_message = "Broadcast cancelled" WHERE broadcast_id = ? AND status = "queued"')
+           ->execute([$bid]);
         log_activity($companyId, (int)$current_user['id'], 'broadcast_cancelled', 'broadcast', $bid);
     }
     redirect('/admin/broadcast_view.php?id=' . $bid);
@@ -48,11 +50,15 @@ $recipients = $db->prepare(
 $recipients->execute([$bid]);
 $recipients = $recipients->fetchAll();
 
+// Counts come from a GROUP BY over ALL recipients — the list above is
+// capped at 1,000 rows so counting it under-reports big blasts.
 $queued = $sent = $failed = 0;
-foreach ($recipients as $r) {
-    if ($r['status'] === 'queued') $queued++;
-    elseif ($r['status'] === 'sent') $sent++;
-    elseif ($r['status'] === 'failed') $failed++;
+$cntSt = $db->prepare('SELECT status, COUNT(*) AS n FROM broadcast_recipients WHERE broadcast_id = ? GROUP BY status');
+$cntSt->execute([$bid]);
+foreach ($cntSt->fetchAll() as $c) {
+    if ($c['status'] === 'queued') $queued = (int)$c['n'];
+    elseif ($c['status'] === 'sent') $sent = (int)$c['n'];
+    elseif ($c['status'] === 'failed') $failed = (int)$c['n'];
 }
 $total   = (int)$b['total_recipients'];
 $pct     = $total > 0 ? min(100, (int)round((($sent + $failed) / $total) * 100)) : 0;

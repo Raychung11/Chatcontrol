@@ -12,17 +12,26 @@ if (is_post()) {
     $bid    = (int)($_POST['id'] ?? 0);
     if ($bid > 0) {
         // Verify the broadcast belongs to this workspace.
-        $own = $db->prepare('SELECT id FROM broadcasts WHERE id = ? AND company_id = ?');
+        $own = $db->prepare('SELECT status FROM broadcasts WHERE id = ? AND company_id = ?');
         $own->execute([$bid, $companyId]);
-        if ($own->fetchColumn()) {
-            if ($action === 'pause') {
-                $db->prepare('UPDATE broadcasts SET status = "paused" WHERE id = ?')->execute([$bid]);
+        $curStatus = $own->fetchColumn();
+        if ($curStatus !== false) {
+            // Only valid transitions; the status guard is repeated in the
+            // UPDATE so a concurrent cron/tab change can't be overwritten.
+            if ($action === 'pause' && $curStatus === 'running') {
+                $db->prepare('UPDATE broadcasts SET status = "paused" WHERE id = ? AND status = "running"')->execute([$bid]);
                 log_activity($companyId, (int)$current_user['id'], 'broadcast_paused', 'broadcast', $bid);
-            } elseif ($action === 'resume') {
-                $db->prepare('UPDATE broadcasts SET status = "running" WHERE id = ?')->execute([$bid]);
+            } elseif ($action === 'resume' && $curStatus === 'paused') {
+                $db->prepare('UPDATE broadcasts SET status = "running" WHERE id = ? AND status = "paused"')->execute([$bid]);
                 log_activity($companyId, (int)$current_user['id'], 'broadcast_resumed', 'broadcast', $bid);
-            } elseif ($action === 'cancel') {
-                $db->prepare('UPDATE broadcasts SET status = "cancelled", completed_at = NOW() WHERE id = ?')->execute([$bid]);
+            } elseif ($action === 'cancel' && in_array($curStatus, ['draft', 'running', 'paused'], true)) {
+                $up = $db->prepare('UPDATE broadcasts SET status = "cancelled", completed_at = NOW() WHERE id = ? AND status IN ("draft","running","paused")');
+                $up->execute([$bid]);
+                if ($up->rowCount() > 0) {
+                    // Drop whatever was still waiting to go out.
+                    $db->prepare('UPDATE broadcast_recipients SET status = "skipped", error_message = "Broadcast cancelled" WHERE broadcast_id = ? AND status = "queued"')
+                       ->execute([$bid]);
+                }
                 log_activity($companyId, (int)$current_user['id'], 'broadcast_cancelled', 'broadcast', $bid);
             }
         }
@@ -74,7 +83,9 @@ layout_start($current_user, 'Broadcasts', 'broadcasts');
         </span>
       <?php endif; ?>
     </div>
-    <?php if ($quota['plan'] === 'free'): ?>
+    <?php if (($current_user['role'] ?? '') !== 'super_admin'): ?>
+      <?php /* plan.php is owner-only; managers just see the usage line */ ?>
+    <?php elseif ($quota['plan'] === 'free'): ?>
       <a class="btn btn-primary btn-sm" href="/admin/plan.php"
          title="Upgrade to Paid: <?= number_format($quota['paid_limit']) ?> recipients / month">
         ✨ Upgrade — <?= e($quota['currency']) ?> <?= rtrim(rtrim(number_format($quota['price'], 2), '0'), '.') ?>/mo
@@ -134,7 +145,9 @@ layout_start($current_user, 'Broadcasts', 'broadcasts');
               <li>Approve a template on Meta (skip if using AiServe Chatbot or Evolution) → <a href="/admin/templates.php">Templates →</a></li>
               <li>Click <strong>+ New broadcast</strong> above</li>
             </ol>
-            <div>First time? Run the <a href="/admin/broadcast_preflight.php">🩺 Preflight check</a> — it verifies your setup in one page.</div>
+            <?php if (($current_user['role'] ?? '') === 'super_admin'): ?>
+              <div>First time? Run the <a href="/admin/broadcast_preflight.php">🩺 Preflight check</a> — it verifies your setup in one page.</div>
+            <?php endif; ?>
           </div>
         </td></tr>
       <?php endif; ?>

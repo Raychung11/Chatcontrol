@@ -33,7 +33,11 @@ if (!defined('APP_NAME')) {
 
 if (!defined('APP_BASE_URL')) {
     // Set to your portal URL, e.g. https://inbox.aiserve.example.com
-    define('APP_BASE_URL', getenv('AISERVE_BASE_URL') ?: '');
+    // Defaults to the production host rather than '' so security-sensitive
+    // links (password reset emails) are never built from the request's
+    // Host header, which an attacker controls. Env / db_config.local.php
+    // still override this per environment.
+    define('APP_BASE_URL', getenv('AISERVE_BASE_URL') ?: 'https://inbox.aiserve.my');
 }
 
 if (!defined('APP_TIMEZONE')) {

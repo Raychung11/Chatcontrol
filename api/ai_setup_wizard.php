@@ -13,7 +13,8 @@ require_once __DIR__ . '/../inc/auth.php';
 require_once __DIR__ . '/../inc/ai_api.php';
 require_once __DIR__ . '/../inc/provider.php';
 
-$user = require_role(['super_admin']);
+// Managers can open admin/setup_wizard.php (Quick setup) too.
+$user = require_role(['super_admin', 'manager']);
 if (!is_post()) {
     json_response(['ok' => false, 'error' => 'POST required.'], 405);
 }
@@ -40,6 +41,11 @@ if (!$result['ok']) {
         substr((string)$result['error'], 0, 300));
     json_response($result, 502);
 }
+
+// Billing: log this AI call against the workspace.
+require_once __DIR__ . '/../inc/ai_billing.php';
+ai_log_usage($companyId, null, 'setup_wizard',
+    $result['usage'] ?? null, $result['model'] ?? null);
 
 log_activity($companyId, (int)$user['id'], 'ai_setup_wizard_generated', 'company', $companyId,
     'templates=' . count($result['suggestion']['templates'])

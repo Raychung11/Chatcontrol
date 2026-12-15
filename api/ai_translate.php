@@ -80,6 +80,11 @@ if (!$result['ok']) {
     json_response($result, 502);
 }
 
+// Billing: log this AI call against the workspace.
+require_once __DIR__ . '/../inc/ai_billing.php';
+ai_log_usage((int)$user['company_id'], (int)$msg['conversation_id'], 'translate',
+    $result['usage'] ?? null, $result['model'] ?? null);
+
 // Cache.
 $db->prepare(
     'UPDATE messages

@@ -132,7 +132,8 @@ if (is_post()) {
                 $vGroups = (array)($_POST['variant_group'] ?? []);
                 $vNames  = (array)($_POST['variant_name']  ?? []);
                 $vPrices = (array)($_POST['variant_price'] ?? []);
-                $vDefault= (array)($_POST['variant_default'] ?? []);
+                // One hidden 0/1 per row, posted in the same order as variant_name[].
+                $vDefault= array_values((array)($_POST['variant_default'] ?? []));
                 $vIns = $db->prepare(
                     'INSERT INTO fnb_variants (product_id, group_name, name, price_delta, sort_order, is_default)
                      VALUES (?, ?, ?, ?, ?, ?)'
@@ -313,7 +314,9 @@ layout_start($current_user, $product ? 'Edit product · ' . $product['name'] : '
               <input type="text" name="variant_name[]"  placeholder="Name (e.g. Large)"  value="<?= e($v['name']) ?>"        maxlength="120" required>
               <input type="number" name="variant_price[]" step="0.01" placeholder="+ price" value="<?= e((string)$v['price_delta']) ?>">
               <label style="margin: 0; font-size: 12px; color: #64748b; display: flex; align-items:center; gap:4px;">
-                <input type="checkbox" name="variant_default[<?= $i ?>]" value="1" <?= (int)$v['is_default'] === 1 ? 'checked' : '' ?>>
+                <?php /* hidden variant_default[] stays aligned with variant_name[] by position; checkbox just flips it */ ?>
+                <input type="hidden" name="variant_default[]" value="<?= (int)$v['is_default'] === 1 ? '1' : '0' ?>">
+                <input type="checkbox" onchange="this.previousElementSibling.value = this.checked ? '1' : '0'" <?= (int)$v['is_default'] === 1 ? 'checked' : '' ?>>
                 default
               </label>
               <button type="button" class="rm" onclick="this.parentElement.remove()">×</button>
@@ -381,7 +384,8 @@ function addVariant() {
   + '<input type="text" name="variant_name[]"  placeholder="Name (e.g. Large)" maxlength="120" required>'
   + '<input type="number" name="variant_price[]" step="0.01" placeholder="+ price" value="0">'
   + '<label style="margin:0; font-size:12px; color:#64748b; display:flex; align-items:center; gap:4px;">'
-  +   '<input type="checkbox" name="variant_default[' + Date.now() + ']" value="1"> default'
+  +   '<input type="hidden" name="variant_default[]" value="0">'
+  +   '<input type="checkbox" onchange="this.previousElementSibling.value = this.checked ? \'1\' : \'0\'"> default'
   + '</label>'
   + '<button type="button" class="rm" onclick="this.parentElement.remove()">×</button>';
   document.getElementById('variant-rows').appendChild(div);

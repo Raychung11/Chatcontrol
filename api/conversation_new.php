@@ -61,6 +61,10 @@ $channel = $chStmt->fetch();
 if (!$channel) {
     json_response(['ok' => false, 'error' => 'Pick a channel that belongs to your workspace.'], 400);
 }
+$allowedChannelIds = user_visible_channel_ids($user);
+if ($allowedChannelIds !== null && !in_array((int)$channel['id'], $allowedChannelIds, true)) {
+    json_response(['ok' => false, 'error' => 'You do not have access to that channel.'], 403);
+}
 
 // -------------------- Contact upsert --------------------
 $contactStmt = $db->prepare(
@@ -89,13 +93,22 @@ if ($contact) {
 // If this contact already has an open conversation on this channel, we
 // don't want to double-create — just append the message to it.
 $existing = $db->prepare(
-    'SELECT id FROM conversations
-     WHERE company_id = ? AND contact_id = ? AND channel_id = ?
-       AND status IN ("open","pending","escalated")
-     ORDER BY id DESC LIMIT 1'
+    'SELECT c.id, c.company_id, c.channel_id, c.contact_id, c.assigned_user_id, c.department_id,
+            ct.branch_id AS contact_branch_id
+     FROM conversations c
+     LEFT JOIN contacts ct ON ct.id = c.contact_id
+     WHERE c.company_id = ? AND c.contact_id = ? AND c.channel_id = ?
+       AND c.status IN ("open","pending","escalated")
+     ORDER BY c.id DESC LIMIT 1'
 );
 $existing->execute([$companyId, $contactId, (int)$channel['id']]);
-$conversationId = (int)($existing->fetchColumn() ?: 0);
+$existingRow = $existing->fetch();
+$conversationId = (int)($existingRow['id'] ?? 0);
+// Appending into someone else's conversation must respect the same
+// access rules as opening it from the inbox.
+if ($existingRow && !user_can_view_conversation($user, $existingRow)) {
+    json_response(['ok' => false, 'error' => 'This customer already has an open conversation on that channel that you do not have access to.'], 403);
+}
 
 $isCloud = provider_name($channel) === 'cloud_api';
 

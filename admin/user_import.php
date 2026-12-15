@@ -51,6 +51,7 @@ layout_start($current_user, 'Import users', 'users');
         <strong>Import complete.</strong>
         <?= (int)$result['users_created']    ?> user(s) created,
         <?= (int)$result['users_updated']    ?> updated,
+        <?php if (!empty($result['users_skipped'])): ?><?= (int)$result['users_skipped'] ?> skipped (seat limit reached),<?php endif; ?>
         <?= (int)$result['branches_created'] ?> new branch(es),
         <?= (int)$result['links_created']    ?> branch links added
         <?php if ($result['errors']): ?>, <?= count($result['errors']) ?> error(s)<?php endif; ?>.
@@ -142,6 +143,7 @@ function user_import_run(PDO $db, int $companyId, int $adminUserId): array
         'ok'                => false,
         'users_created'     => 0,
         'users_updated'     => 0,
+        'users_skipped'     => 0,
         'branches_created'  => 0,
         'links_created'     => 0,
         'errors'            => [],
@@ -229,6 +231,13 @@ function user_import_run(PDO $db, int $companyId, int $adminUserId): array
     $out = $blank;
     $out['ok'] = true;
 
+    // Seat-limit guard (same rule as user_edit.php): every new active
+    // user takes a seat; stop creating users once the plan is full.
+    $planStmt = $db->prepare('SELECT plan FROM companies WHERE id = ?');
+    $planStmt->execute([$companyId]);
+    $seatPlan  = (string)($planStmt->fetchColumn() ?: 'starter');
+    $seatsLeft = plan_seat_limit($seatPlan) - company_user_count($companyId);
+
     $line = 1;
     foreach ($rows as $r) {
         $line++;
@@ -259,9 +268,15 @@ function user_import_run(PDO $db, int $companyId, int $adminUserId): array
             $branchId = $branchIdByName[$lcBranch];
 
             // ---- Ensure area manager user exists ----
-            $amEmail = user_import_derive_email($areaManager, $staffEmail = '' /* not used */, 'manager', $companyId);
+            $amEmail = user_import_derive_email($areaManager, '', 'manager', $companyId);
             $lcAmEmail = mb_strtolower($amEmail);
             if (!isset($userIdByEmail[$lcAmEmail])) {
+                if ($seatsLeft <= 0) {
+                    $out['users_skipped']++;
+                    $out['errors'][] = ['line' => $line, 'reason' => 'Seat limit reached - area manager "' . $areaManager . '" not created; row skipped.'];
+                    continue;
+                }
+                $seatsLeft--;
                 $genPass = user_import_random_password();
                 $db->prepare(
                     'INSERT INTO users (company_id, name, email, password_hash, role, status)
@@ -301,6 +316,12 @@ function user_import_run(PDO $db, int $companyId, int $adminUserId): array
                 )->execute([$staffName, $staffPhone, $userIdByEmail[$lcStaffEmail], $companyId]);
                 $out['users_updated']++;
             } else {
+                if ($seatsLeft <= 0) {
+                    $out['users_skipped']++;
+                    $out['errors'][] = ['line' => $line, 'reason' => 'Seat limit reached - "' . $staffName . '" not created.'];
+                    continue;
+                }
+                $seatsLeft--;
                 $pass    = $staffPass !== '' ? $staffPass : user_import_random_password();
                 $db->prepare(
                     'INSERT INTO users (company_id, name, email, phone, password_hash, role, status)
@@ -333,6 +354,7 @@ function user_import_run(PDO $db, int $companyId, int $adminUserId): array
     log_activity($companyId, $adminUserId, 'users_imported', null, null,
         'created=' . $out['users_created']
         . ' updated=' . $out['users_updated']
+        . ' skipped=' . $out['users_skipped']
         . ' branches=' . $out['branches_created']
         . ' links=' . $out['links_created']
         . ' errors=' . count($out['errors']));

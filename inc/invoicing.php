@@ -25,7 +25,7 @@ function invoicing_create_for_upgrade(array $log): ?int
 {
     // The activity log message is "Before/cycle → After/cycle" — parse it
     // back out. If the "after" plan isn't a billable one, skip.
-    $msg = (string)($log['message'] ?? '');
+    $msg = (string)($log['message'] ?? $log['description'] ?? '');
     if (!preg_match('/->|→/u', $msg)) return null;
     $parts = preg_split('/\s*(?:->|→)\s*/u', $msg, 2);
     if (count($parts) !== 2) return null;
@@ -121,17 +121,19 @@ function invoicing_get_by_token(int $id, string $token): ?array
 function invoicing_render_html(array $invoice, bool $forEmail = false): string
 {
     // Prefer trading name; fall back to legal name so an operator who
-    // only fills one field still gets a labelled invoice.
+    // only fills one field still gets a labelled invoice. Uses ?: (not
+    // the default arg) because business_info.php saves a blank optional
+    // field as '' rather than deleting the key.
     $operator = [
-        'name'    => platform_setting('operator_business_name',
-                     platform_setting('operator_legal_name',    'AiServe')),
+        'name'    => trim(platform_setting('operator_business_name', ''))
+                     ?: (trim(platform_setting('operator_legal_name', '')) ?: 'AiServe'),
         'address' => platform_setting('operator_address',        ''),
         // Historical duplicate key names — check both.
-        'reg_no'  => platform_setting('operator_registration_no',
-                     platform_setting('operator_reg_no',         '')),
+        'reg_no'  => trim(platform_setting('operator_registration_no', ''))
+                     ?: platform_setting('operator_reg_no',      ''),
         'tax_id'  => platform_setting('operator_tax_id',         ''),
-        'email'   => platform_setting('operator_email',
-                     platform_setting('operator_contact_email',  '')),
+        'email'   => trim(platform_setting('operator_email', ''))
+                     ?: platform_setting('operator_contact_email', ''),
         'phone'   => platform_setting('operator_phone',          ''),
     ];
     $payText = platform_setting('broadcast_payment_instructions',

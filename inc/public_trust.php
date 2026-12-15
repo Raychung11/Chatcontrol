@@ -18,13 +18,13 @@
  * How AI usage is billed. 'byok' = each workspace brings its own Anthropic
  * key and pays Anthropic directly (no markup). 'managed' = AiServe runs the
  * AI on its own key and bills usage on the invoice at cost plus a margin
- * (see inc/ai_billing.php). Defaults to 'byok' because that is what the
- * setup flow and onboarding docs describe today.
+ * (see inc/ai_billing.php). Defaults to 'managed': the owner confirmed AI
+ * usage is billed at cost + margin.
  */
 function public_ai_cost_model(): string
 {
-    $m = platform_setting('pricing_ai_cost_model', 'byok');
-    return in_array($m, ['byok', 'managed'], true) ? $m : 'byok';
+    $m = platform_setting('pricing_ai_cost_model', 'managed');
+    return in_array($m, ['byok', 'managed'], true) ? $m : 'managed';
 }
 
 /**
@@ -35,8 +35,8 @@ function public_ai_cost_text(string $form = 'short'): string
 {
     if (public_ai_cost_model() === 'managed') {
         return $form === 'long'
-            ? 'We run the AI for you, so there is no API key to set up. AI usage is added to your monthly invoice at our cost plus a small margin, typically a few sen per AI-drafted reply.'
-            : 'AI usage is added to your invoice at cost plus a small margin.';
+            ? 'We run the AI for you. AI usage is added to your monthly invoice at our cost plus a margin.'
+            : 'AI usage is added to your invoice at cost plus a margin.';
     }
     return $form === 'long'
         ? 'Every workspace brings its own Anthropic API key. You pay Anthropic directly at cost, typically a few sen per AI-drafted reply. We don\'t mark it up.'

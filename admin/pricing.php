@@ -101,8 +101,8 @@ $fields = [
         'label'   => 'How AI usage is billed (public wording)',
         'type'    => 'select',
         'options' => [
-            'byok'    => 'Customers bring their own Anthropic key (no markup)',
             'managed' => 'We run the AI and bill usage at cost + margin',
+            'byok'    => 'Customers bring their own Anthropic key (no markup)',
         ],
         'hint'    => 'Sets the one AI-cost sentence used on the home page and the pricing FAQ, so they always agree.',
     ],

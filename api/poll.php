@@ -34,12 +34,18 @@ if ($scope === 'inbox') {
 
     $data = inbox_fetch($db, $user, $filter, $search, $deptFilter, $tagFilter, $assigneeFilter);
 
+    // The chat page's desktop list pane asks for rows whose links keep
+    // the current view (link_ctx=1), so moving to the next chat doesn't
+    // drop the filter.
+    $ctx   = inbox_context_from($_GET);
+    $ctxQs = !empty($_GET['link_ctx']) ? inbox_context_qs($ctx) : '';
+
     $rowsHtml = '';
     if (!$data['conversations']) {
-        $rowsHtml = '<div class="empty-state">No conversations match this view.</div>';
+        $rowsHtml = inbox_empty_state_html($ctx);
     } else {
         foreach ($data['conversations'] as $c) {
-            $rowsHtml .= inbox_row_html($c, $data['tags_by_conv'][(int)$c['id']] ?? []);
+            $rowsHtml .= inbox_row_html($c, $data['tags_by_conv'][(int)$c['id']] ?? [], $ctxQs);
         }
     }
 

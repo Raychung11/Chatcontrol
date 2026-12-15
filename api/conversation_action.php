@@ -2,7 +2,7 @@
 /**
  * POST /api/conversation_action.php
  * Conversation management endpoint - assign, reassign, change department,
- * change status (open/pending/closed/escalated), add internal note.
+ * change status (open/pending/closed/escalated), set priority, add internal note.
  */
 
 require_once __DIR__ . '/../inc/auth.php';
@@ -105,6 +105,20 @@ switch ($action) {
         $upd->execute([$newStatus, $conversationId]);
         log_activity((int)$user['company_id'], (int)$user['id'], 'conversation_status_changed',
             'conversation', $conversationId, 'Status -> ' . $newStatus);
+        json_response(['ok' => true]);
+        break;
+
+    case 'set_priority':
+        // Any agent who can see the chat may flag it; priority only
+        // affects how it's shown in the inbox, not who can open it.
+        $newPriority = (string)($_POST['priority'] ?? '');
+        if (!in_array($newPriority, ['low', 'normal', 'high', 'urgent'], true)) {
+            json_response(['ok' => false, 'error' => 'Invalid priority.'], 400);
+        }
+        $db->prepare('UPDATE conversations SET priority = ? WHERE id = ?')
+           ->execute([$newPriority, $conversationId]);
+        log_activity((int)$user['company_id'], (int)$user['id'], 'conversation_priority_changed',
+            'conversation', $conversationId, 'Priority -> ' . $newPriority);
         json_response(['ok' => true]);
         break;
 

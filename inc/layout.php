@@ -18,7 +18,7 @@ function layout_start(array $current_user, string $page_title = '', string $acti
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title><?= e($page_title ? $page_title . ' · ' : '') . e(APP_NAME) ?></title>
   <link rel="stylesheet" href="<?= e(asset_url('/assets/css/app.css')) ?>">
   <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
@@ -28,12 +28,12 @@ function layout_start(array $current_user, string $page_title = '', string $acti
 <?php if (is_impersonating()): ?>
   <div class="impersonate-banner">
     <span>
-      ⚠ You are signed in as super admin of
+      <?= ui_icon('alert', 16) ?> You are signed in as super admin of
       <strong><?= e((string)($current_user['_impersonated_company']['name'] ?? 'workspace')) ?></strong>
       (slug: <code><?= e((string)($current_user['_impersonated_company']['slug'] ?? '')) ?></code>)
       — logged in as <?= e((string)($current_user['_real_name'] ?? '')) ?>
     </span>
-    <form method="post" action="/api/impersonate.php" style="margin:0">
+    <form method="post" action="/api/impersonate.php" class="m-0">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="stop">
       <button type="submit" class="btn-impersonate-stop">Return to your account</button>
@@ -47,7 +47,7 @@ function layout_start(array $current_user, string $page_title = '', string $acti
   <div class="sidebar-overlay" id="sidebar-overlay" hidden></div>
   <main class="app-main">
     <header class="app-header">
-      <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Open menu">☰</button>
+      <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Open menu"><?= ui_icon('menu', 22) ?></button>
       <h1 class="app-title"><?= e($page_title) ?></h1>
       <div class="app-header-actions" id="app-header-actions">
         <!-- Alerts bell — driven by assets/js/app.js polling
@@ -58,7 +58,7 @@ function layout_start(array $current_user, string $page_title = '', string $acti
         <div class="alerts-bell" id="alerts-bell" hidden>
           <button type="button" class="alerts-bell-btn" id="alerts-bell-btn"
                   aria-label="Channel alerts" aria-expanded="false">
-            <span aria-hidden="true">🔔</span>
+            <?= ui_icon('bell', 20) ?>
             <span class="alerts-bell-count" id="alerts-bell-count">0</span>
           </button>
         </div>

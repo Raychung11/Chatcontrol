@@ -195,3 +195,19 @@ function channels_stale_banner_html(int $companyId, int $staleHours = 6, bool $s
          . '</span>'
          . '</div></div></div>';
 }
+
+/**
+ * Plain-words name for a channel's provider, for screens people read.
+ */
+function channel_provider_label(string $provider): string
+{
+    $labels = [
+        'cloud_api'       => 'WhatsApp Business (Meta Cloud API)',
+        'evolution'       => 'WhatsApp app (linked phone)',
+        'aiserve_chatbot' => 'AiServe chatbot',
+        'web_chat'        => 'Website chat',
+        'facebook'        => 'Facebook Page',
+        'instagram'       => 'Instagram',
+    ];
+    return $labels[$provider] ?? ucwords(str_replace('_', ' ', $provider));
+}

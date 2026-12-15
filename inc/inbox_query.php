@@ -153,6 +153,7 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
     $sql = 'SELECT c.*, ct.display_name, ct.profile_name, ct.phone AS contact_phone, ct.wa_id,
                    u.name AS agent_name, d.name AS department_name,
                    ch.name AS channel_name, ch.display_phone AS channel_phone,
+                   ch.provider AS channel_provider,
                    ' . $awaitingExpr . ' AS awaiting_reply
             FROM conversations c
             INNER JOIN contacts ct ON ct.id = c.contact_id
@@ -237,7 +238,7 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
  *
  * Shared between the server-rendered list and the JS-driven poll refresh.
  */
-function inbox_row_html(array $c, array $tags): string
+function inbox_row_html(array $c, array $tags, string $ctxQs = ''): string
 {
     $name      = $c['display_name'] ?: $c['profile_name'] ?: $c['wa_id'];
     $initial   = strtoupper(mb_substr($c['display_name'] ?: $c['profile_name'] ?: '?', 0, 1));
@@ -249,6 +250,12 @@ function inbox_row_html(array $c, array $tags): string
     $agent     = (string)($c['agent_name'] ?? '');
     $dept      = (string)($c['department_name'] ?? '');
     $channel   = (string)($c['channel_name'] ?? '');
+    $priority  = (string)($c['priority'] ?? 'normal');
+    // Meta's 24-hour reply window only applies to Cloud API channels.
+    $windowGone = ($c['channel_provider'] ?? '') === 'cloud_api'
+               && $status !== 'closed'
+               && !empty($c['service_window_expires_at'])
+               && strtotime((string)$c['service_window_expires_at']) <= time();
 
     // Pick the dominant accent for the avatar - awaiting beats escalated beats
     // pending so we don't double-up indicators.
@@ -259,7 +266,7 @@ function inbox_row_html(array $c, array $tags): string
            . 'data-awaiting="' . ($awaiting ? '1' : '0') . '" '
            . 'data-status="' . e($status) . '" '
            . 'data-unread="' . ($unread > 0 ? '1' : '0') . '" '
-           . 'href="/inbox/chat.php?id=' . (int)$c['id'] . '">';
+           . 'href="/inbox/chat.php?id=' . (int)$c['id'] . ($ctxQs !== '' ? '&amp;' . e($ctxQs) : '') . '">';
 
     $html .= '<div class="ix-avatar">';
     $html .=   '<span class="ix-initial">' . e($initial) . '</span>';
@@ -282,7 +289,7 @@ function inbox_row_html(array $c, array $tags): string
     if ($unread > 0) {
         $html .=   '<span class="ix-counter ix-counter-unread">' . (int)$unread . '</span>';
     } elseif ($awaiting) {
-        $html .=   '<span class="ix-counter ix-counter-awaiting" title="Customer is waiting for a reply">⏰</span>';
+        $html .=   '<span class="ix-counter ix-counter-awaiting" title="Customer is waiting for a reply">' . ui_icon('clock', 14, 'Waiting for a reply') . '</span>';
     }
     $html .=   '</div>';
 
@@ -291,8 +298,15 @@ function inbox_row_html(array $c, array $tags): string
     if ($status !== 'open') {
         $html .= '<span class="ix-pill ix-pill-status ix-pill-' . e($status) . '">' . e(ucfirst($status)) . '</span>';
     }
+    if ($priority === 'urgent' || $priority === 'high') {
+        $html .= '<span class="ix-pill ix-pill-priority ix-pill-priority-' . e($priority) . '">'
+              . ($priority === 'urgent' ? 'Urgent' : 'High priority') . '</span>';
+    }
     if ($awaiting) {
-        $html .= '<span class="ix-pill ix-pill-awaiting" title="Customer is waiting for a reply">⏰ Awaiting</span>';
+        $html .= '<span class="ix-pill ix-pill-awaiting" title="Customer is waiting for a reply">Awaiting reply</span>';
+    }
+    if ($windowGone) {
+        $html .= '<span class="ix-pill ix-pill-window" title="The 24-hour reply window has closed. Only an approved template can be sent.">Template only</span>';
     }
     if ($agent !== '') {
         $html .= '<span class="ix-meta ix-meta-agent">' . e($agent) . '</span>';
@@ -313,4 +327,91 @@ function inbox_row_html(array $c, array $tags): string
 
     $html .= '</div></a>';
     return $html;
+}
+
+
+/**
+ * Inbox "place" (view + search + dropdown filters) carried between the
+ * list and a chat, so Back and the desktop list pane keep the user's
+ * position instead of dropping them on the plain inbox.
+ */
+function inbox_filter_keys(): array
+{
+    return ['all', 'unread', 'awaiting', 'replied', 'mine', 'unassigned', 'open', 'pending', 'escalated', 'closed'];
+}
+
+function inbox_context_from(array $src): array
+{
+    $filter = (string)($src['filter'] ?? 'all');
+    if (!in_array($filter, inbox_filter_keys(), true)) $filter = 'all';
+    return [
+        'filter'        => $filter,
+        'q'             => mb_substr(trim((string)($src['q'] ?? '')), 0, 100),
+        'department_id' => max(0, (int)($src['department_id'] ?? 0)),
+        'tag_id'        => max(0, (int)($src['tag_id'] ?? 0)),
+        'assignee_id'   => max(0, (int)($src['assignee_id'] ?? 0)),
+    ];
+}
+
+/** Query string for a context, leaving out defaults (raw, not HTML-escaped). */
+function inbox_context_qs(array $ctx): string
+{
+    $out = [];
+    if (($ctx['filter'] ?? 'all') !== 'all') $out['filter'] = $ctx['filter'];
+    if (($ctx['q'] ?? '') !== '')            $out['q'] = $ctx['q'];
+    foreach (['department_id', 'tag_id', 'assignee_id'] as $k) {
+        if ((int)($ctx[$k] ?? 0) > 0) $out[$k] = (int)$ctx[$k];
+    }
+    return http_build_query($out);
+}
+
+function inbox_filter_label(string $filter): string
+{
+    return [
+        'all'        => 'All chats',
+        'unread'     => 'Awaiting reply',
+        'awaiting'   => 'Awaiting reply',
+        'replied'    => 'Replied',
+        'mine'       => 'Assigned to me',
+        'unassigned' => 'Unassigned',
+        'open'       => 'Open',
+        'pending'    => 'Pending',
+        'escalated'  => 'Escalated',
+        'closed'     => 'Closed',
+    ][$filter] ?? 'All chats';
+}
+
+/**
+ * Empty state for one inbox view. Each view says something different,
+ * so an empty "Awaiting reply" reads as good news, not as a broken page.
+ */
+function inbox_empty_state_html(array $ctx): string
+{
+    $filter    = $ctx['filter'] ?? 'all';
+    $narrowed  = ($ctx['q'] ?? '') !== '' || (int)($ctx['department_id'] ?? 0) > 0
+              || (int)($ctx['tag_id'] ?? 0) > 0 || (int)($ctx['assignee_id'] ?? 0) > 0;
+
+    if ($narrowed) {
+        $clear = '/inbox/index.php' . ($filter !== 'all' ? '?filter=' . urlencode($filter) : '');
+        return '<div class="empty-state"><strong>No chats match your search or filters.</strong>'
+             . '<p>Try another name or number, or clear the filters.</p>'
+             . '<a class="btn btn-sm" href="' . e($clear) . '">Clear filters</a></div>';
+    }
+
+    [$title, $body, $link, $linkText] = match ($filter) {
+        'unread', 'awaiting' => ['Nobody is waiting for a reply.', 'New customer messages that need an answer show up here first.', '', ''],
+        'replied'    => ['No replied chats right now.', 'Chats your team has answered show up here until they are closed.', '', ''],
+        'mine'       => ['No chats are assigned to you.', 'Pick one from Unassigned to start helping a customer.', '/inbox/index.php?filter=unassigned', 'See unassigned chats'],
+        'unassigned' => ['Every open chat has someone on it.', 'New chats that nobody has picked up will show up here.', '', ''],
+        'open'       => ['No open chats.', 'Chats that are still in progress show up here.', '', ''],
+        'pending'    => ['No pending chats.', 'Mark a chat as pending when you are waiting on the customer or a teammate.', '', ''],
+        'escalated'  => ['No escalated chats.', 'Chats that need a manager show up here.', '', ''],
+        'closed'     => ['No closed chats yet.', 'Chats you close are kept here.', '', ''],
+        default      => ['No conversations yet.', 'When customers message your WhatsApp number, their chats show up here.', '', ''],
+    };
+    $html = '<div class="empty-state"><strong>' . e($title) . '</strong><p>' . e($body) . '</p>';
+    if ($link !== '') {
+        $html .= '<a class="btn btn-sm" href="' . e($link) . '">' . e($linkText) . '</a>';
+    }
+    return $html . '</div>';
 }

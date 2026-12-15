@@ -68,8 +68,8 @@ layout_start($current_user, 'Channels', 'channels');
   <div class="card-head">
     <h2>Channels</h2>
     <?php if ($isPlatform): ?>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <a class="btn btn-primary" href="/admin/channel_edit.php">+ New WhatsApp channel</a>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="/admin/channel_edit.php"><?= ui_icon('plus', 16) ?> New WhatsApp channel</a>
         <a class="btn" href="/admin/channel_connect_meta.php?platform=facebook"
            style="background:#1877F2;color:#fff;border-color:#1877F2;">
           Connect Facebook
@@ -85,8 +85,8 @@ layout_start($current_user, 'Channels', 'channels');
     Each channel is one place customers reach you — a WhatsApp number, a
     Facebook Page, or an Instagram Business account.
     <?php if ($isPlatform): ?>
-      The <strong>default channel</strong> is used when an incoming webhook arrives without
-      an explicit channel token (it's also what unassigned outbound replies use).
+      The <strong>default channel</strong> takes any message we can't match to a
+      channel, and sends replies for chats that don't have one yet.
     <?php else: ?>
       To add a new channel or change a connection, contact your platform administrator.
     <?php endif; ?>
@@ -114,7 +114,7 @@ layout_start($current_user, 'Channels', 'channels');
       <tr>
         <th>Name</th>
         <th>Phone</th>
-        <?php if ($isPlatform): ?><th>Provider</th><?php endif; ?>
+        <?php if ($isPlatform): ?><th>Connected through</th><?php endif; ?>
         <th>Conversations</th>
         <th>Messages</th>
         <th>Default</th>
@@ -126,7 +126,7 @@ layout_start($current_user, 'Channels', 'channels');
       <?php $colSpan = $isPlatform ? 8 : 6; ?>
       <?php if (!$channels): ?>
         <tr><td colspan="<?= $colSpan ?>" class="muted">
-          <?= $isPlatform ? 'No channels yet — click "+ New channel" to add one.' : 'No channels yet. Contact your platform administrator to connect a WhatsApp number.' ?>
+          <?= $isPlatform ? 'No channels yet. Click "New WhatsApp channel" to add one.' : 'No channels yet. Contact your platform administrator to connect a WhatsApp number.' ?>
         </td></tr>
       <?php endif; ?>
       <?php foreach ($channels as $c): ?>
@@ -139,7 +139,7 @@ layout_start($current_user, 'Channels', 'channels');
             <?php endif; ?>
           </td>
           <td><?= e($c['display_phone'] ?? '—') ?></td>
-          <?php if ($isPlatform): ?><td><?= e($c['provider']) ?></td><?php endif; ?>
+          <?php if ($isPlatform): ?><td><?= e(channel_provider_label((string)$c['provider'])) ?></td><?php endif; ?>
           <td><?= (int)$c['conversation_count'] ?></td>
           <td><?= (int)$c['message_count'] ?></td>
           <td><?= !empty($c['is_default']) ? '<span class="badge badge-open">Default</span>' : '' ?></td>
@@ -148,14 +148,14 @@ layout_start($current_user, 'Channels', 'channels');
           <td class="actions">
             <a class="btn btn-sm" href="/admin/channel_edit.php?id=<?= (int)$c['id'] ?>">Edit</a>
             <?php if (empty($c['is_default']) && $c['status'] === 'active'): ?>
-              <form method="post" style="display:inline">
+              <form method="post" class="inline-form">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="make_default">
                 <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
                 <button type="submit" class="btn btn-sm">Make default</button>
               </form>
             <?php endif; ?>
-            <form method="post" style="display:inline">
+            <form method="post" class="inline-form">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="toggle">
               <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
@@ -164,7 +164,7 @@ layout_start($current_user, 'Channels', 'channels');
               </button>
             </form>
             <?php if (empty($c['is_default'])): ?>
-              <form method="post" style="display:inline" onsubmit="return confirm('Delete this channel? Its conversations stay but become unassigned to a channel.');">
+              <form method="post" class="inline-form" onsubmit="return confirm('Delete this channel? Its conversations stay but become unassigned to a channel.');">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">

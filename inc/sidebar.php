@@ -77,26 +77,23 @@ if (in_array($role, ['super_admin', 'manager'], true) && !empty($current_user['c
  * a collapsible group should appear in exactly one bucket here.
  */
 $sb_groups = [
-    'messaging' => ['templates', 'auto_replies', 'broadcasts', 'broadcast_preflight', 'flows', 'knowledge', 'products', 'kb_coverage', 'tags',
+    'messaging' => ['templates', 'saved_replies', 'auto_replies', 'broadcasts', 'broadcast_preflight', 'flows', 'knowledge', 'products', 'kb_coverage', 'tags',
                     'ai_persona_wizard', 'ai_persona_ab'],
     'reports'   => ['reports', 'topics', 'ai_usage'],
     'workspace' => ['channels', 'channels_health', 'webchat', 'nfc_cards', 'users', 'departments', 'branches', 'routing', 'whatsapp_pair'],
-    'settings'  => ['settings', 'ai_settings', 'plan', 'my_invoices'],
+    'settings'  => ['settings', 'ai_settings', 'plan', 'my_invoices', 'setup_wizard'],
     'fnb'       => ['fnb_orders', 'fnb_menu', 'fnb_analytics', 'fnb_flow_debug'],
-    'platform'  => ['workspaces', 'channels_debug', 'ai_billing', 'invoices',
-                    'mail_settings', 'mail_test', 'business_info', 'broadcast_pricing', 'evolution_defaults',
+    'platform'  => ['workspaces', 'ai_billing', 'invoices',
+                    'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
                     'broadcast_credits',
                     'pricing', 'legal', 'branding',
-                    'evolution_connect', 'webhook_log', 'connection_debug'],
+                    'evolution_connect'],
+    'support'   => ['channels_debug', 'mail_test', 'webhook_log', 'connection_debug'],
 ];
-// Platform admins impersonating a workspace get the per-workspace
-// support pages (webhook log, connection debug) inside the Workspace
-// group, since the Platform group is hidden while impersonating.
-$sb_supportTools = is_platform_admin() && is_impersonating();
-if ($sb_supportTools) {
-    $sb_groups['workspace'][] = 'webhook_log';
-    $sb_groups['workspace'][] = 'connection_debug';
-}
+// Support tools (logs, debug pages) get their own group. Platform admins
+// see it always; while impersonating a workspace it holds just the
+// per-workspace pages (webhook log, connection check).
+$sb_showSupport = is_platform_admin();
 $sb_isOwner   = $role === 'super_admin';
 $sb_isManager = in_array($role, ['super_admin', 'manager'], true);
 $sb_openGroup = fn(string $g): string =>
@@ -119,13 +116,14 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
   <!-- ============ Search + collapse-all toolbar ============ -->
   <div class="sidebar-toolbar">
     <div class="sidebar-search">
-      <span class="sidebar-search-icon">🔎</span>
-      <input type="search" id="sidebar-search" placeholder="Search…"
-             autocomplete="off" spellcheck="false">
+      <span class="sidebar-search-icon"><?= ui_icon('search', 15) ?></span>
+      <input type="search" id="sidebar-search" placeholder="Search menu…"
+             aria-label="Search the menu" autocomplete="off" spellcheck="false">
       <button type="button" id="sidebar-search-clear" title="Clear search"
               aria-label="Clear search">×</button>
     </div>
-    <button type="button" id="sidebar-toggle-all" title="Collapse / expand all groups">
+    <button type="button" id="sidebar-toggle-all" title="Collapse / expand all groups"
+            aria-label="Collapse or expand all menu groups">
       <span data-when="all-open">⇕</span>
     </button>
   </div>
@@ -133,146 +131,160 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
   <nav class="sidebar-nav" id="sidebar-nav">
 
     <!-- ============ Top-level: always visible, no group ============ -->
-    <a href="/dashboard.php"   class="<?= $active === 'dashboard' ? 'active' : '' ?>">🏠 Dashboard</a>
-    <a href="/inbox/index.php" class="<?= $active === 'inbox'     ? 'active' : '' ?>">📥 Inbox</a>
-    <a href="/contacts.php"    class="<?= $active === 'contacts'  ? 'active' : '' ?>">👤 Contacts</a>
+    <a href="/dashboard.php"   class="<?= $active === 'dashboard' ? 'active' : '' ?>"><?= ui_icon('home') ?> Dashboard</a>
+    <a href="/inbox/index.php" class="<?= $active === 'inbox'     ? 'active' : '' ?>"><?= ui_icon('inbox') ?> Inbox</a>
+    <a href="/contacts.php"    class="<?= $active === 'contacts'  ? 'active' : '' ?>"><?= ui_icon('user') ?> Contacts</a>
 
-    <?php if (in_array($role, ['super_admin', 'manager'], true)): ?>
-      <?php if ($showWizardBadge): ?>
-        <a href="/admin/setup_wizard.php" class="nav-highlight <?= $active === 'setup_wizard' ? 'active' : '' ?>">
-          🚀 Quick setup <span class="nav-badge">NEW</span>
-        </a>
-      <?php else: ?>
-        <a href="/admin/setup_wizard.php" class="<?= $active === 'setup_wizard' ? 'active' : '' ?>">🚀 Quick setup</a>
-      <?php endif; ?>
+    <?php if ($sb_isManager && $showWizardBadge): ?>
+      <!-- Quick setup only sits at the top while the workspace still
+           has no templates or auto replies. Once it's done it moves
+           into the Settings group so it stops taking space. -->
+      <a href="/admin/setup_wizard.php" class="nav-highlight <?= $active === 'setup_wizard' ? 'active' : '' ?>">
+        <?= ui_icon('flag') ?> Quick setup <span class="nav-badge">Start here</span>
+      </a>
     <?php endif; ?>
 
     <?php if ($sb_isManager): ?>
-    <!-- ============ 💬 Messaging ============ -->
+    <!-- ============ Messaging ============ -->
     <details class="nav-group" data-group="messaging"<?= $sb_openGroup('messaging') ?>>
-      <summary>💬 Messaging</summary>
-      <a href="/admin/templates.php"    class="<?= $active === 'templates'    ? 'active' : '' ?>">Templates</a>
-      <a href="/admin/broadcasts.php"   class="<?= $active === 'broadcasts'   ? 'active' : '' ?>">Broadcasts</a>
-      <a href="/admin/auto_replies.php" class="<?= $active === 'auto_replies' ? 'active' : '' ?>">Auto replies</a>
-      <a href="/admin/knowledge.php"    class="<?= $active === 'knowledge'    ? 'active' : '' ?>">Knowledge base</a>
-      <a href="/admin/products.php"     class="<?= $active === 'products'     ? 'active' : '' ?>">📦 Product catalog</a>
-      <a href="/admin/kb_coverage.php"  class="<?= $active === 'kb_coverage'  ? 'active' : '' ?>">🎯 KB coverage gaps</a>
-      <a href="/admin/tags.php"         class="<?= $active === 'tags'         ? 'active' : '' ?>">Tags</a>
-      <a href="/admin/flows.php"        class="<?= $active === 'flows'        ? 'active' : '' ?>">Message flows</a>
+      <summary><?= ui_icon('message') ?> Messaging</summary>
+      <a href="/admin/templates.php"     class="<?= $active === 'templates'     ? 'active' : '' ?>">Templates</a>
+      <a href="/admin/saved_replies.php" class="<?= $active === 'saved_replies' ? 'active' : '' ?>">Saved replies</a>
+      <a href="/admin/broadcasts.php"    class="<?= $active === 'broadcasts'    ? 'active' : '' ?>">Broadcasts</a>
+      <a href="/admin/auto_replies.php"  class="<?= $active === 'auto_replies'  ? 'active' : '' ?>">Auto replies</a>
+      <a href="/admin/knowledge.php"     class="<?= $active === 'knowledge'     ? 'active' : '' ?>">Knowledge base</a>
+      <a href="/admin/products.php"      class="<?= $active === 'products'      ? 'active' : '' ?>">Product catalog</a>
+      <a href="/admin/kb_coverage.php"   class="<?= $active === 'kb_coverage'   ? 'active' : '' ?>">Knowledge gaps</a>
+      <a href="/admin/tags.php"          class="<?= $active === 'tags'          ? 'active' : '' ?>">Tags</a>
+      <a href="/admin/flows.php"         class="<?= $active === 'flows'         ? 'active' : '' ?>">Message flows</a>
     </details>
-    <?php endif; ?>
 
-    <?php if (in_array($role, ['super_admin', 'manager'], true)): ?>
-      <!-- ============ 📊 Reports & Analytics ============ -->
-      <details class="nav-group" data-group="reports"<?= $sb_openGroup('reports') ?>>
-        <summary>📊 Reports</summary>
-        <a href="/admin/reports.php"  class="<?= $active === 'reports'  ? 'active' : '' ?>">Reports</a>
-        <a href="/admin/topics.php"   class="<?= $active === 'topics'   ? 'active' : '' ?>">Topics analytics</a>
-        <a href="/admin/ai_usage.php" class="<?= $active === 'ai_usage' ? 'active' : '' ?>">💰 AI usage</a>
-      </details>
-    <?php endif; ?>
+    <!-- ============ Reports ============ -->
+    <details class="nav-group" data-group="reports"<?= $sb_openGroup('reports') ?>>
+      <summary><?= ui_icon('chart') ?> Reports</summary>
+      <a href="/admin/reports.php"  class="<?= $active === 'reports'  ? 'active' : '' ?>">Reports</a>
+      <a href="/admin/topics.php"   class="<?= $active === 'topics'   ? 'active' : '' ?>">Topics</a>
+      <a href="/admin/ai_usage.php" class="<?= $active === 'ai_usage' ? 'active' : '' ?>">AI usage</a>
+    </details>
 
-    <?php if ($sb_isManager): ?>
-      <!-- ============ 🏢 Workspace setup ============ -->
-      <!-- Each link shown only to the roles its page's require_role() allows. -->
-      <details class="nav-group" data-group="workspace"<?= $sb_openGroup('workspace') ?>>
-        <summary>🏢 Workspace</summary>
-        <?php if ($sb_isOwner): ?>
-        <a href="/admin/channels.php"        class="<?= $active === 'channels'        ? 'active' : '' ?>">Channels</a>
-        <?php endif; ?>
-        <a href="/admin/channels_health.php" class="<?= $active === 'channels_health' ? 'active' : '' ?>">🩺 Channel health</a>
-        <?php if ($sb_isOwner): ?>
-        <a href="/admin/webchat.php"     class="<?= $active === 'webchat'     ? 'active' : '' ?>">💬 Web chat widget</a>
-        <?php endif; ?>
-        <a href="/admin/nfc_cards.php"   class="<?= $active === 'nfc_cards'   ? 'active' : '' ?>">📇 NFC / QR cards</a>
-        <?php if ($sb_isOwner): ?>
-        <a href="/admin/users.php"       class="<?= $active === 'users'       ? 'active' : '' ?>">Users</a>
-        <a href="/admin/departments.php" class="<?= $active === 'departments' ? 'active' : '' ?>">Departments</a>
-        <a href="/admin/branches.php"    class="<?= $active === 'branches'    ? 'active' : '' ?>">Branches</a>
-        <a href="/admin/routing.php"     class="<?= $active === 'routing'     ? 'active' : '' ?>">Routing rules</a>
-        <?php endif; ?>
-        <?php if ($sb_supportTools): ?>
-        <a href="/admin/webhook_log.php"      class="<?= $active === 'webhook_log'      ? 'active' : '' ?>">🛠 Webhook log</a>
-        <a href="/admin/connection_debug.php" class="<?= $active === 'connection_debug' ? 'active' : '' ?>">🛠 Connection debug</a>
-        <?php endif; ?>
-      </details>
-
-      <!-- ============ ⚙️ Settings ============ -->
-      <details class="nav-group" data-group="settings"<?= $sb_openGroup('settings') ?>>
-        <summary>⚙️ Settings</summary>
-        <?php if ($sb_isOwner): ?>
-        <a href="/admin/settings.php"    class="<?= $active === 'settings'    ? 'active' : '' ?>">Workspace settings</a>
-        <a href="/admin/ai_settings.php" class="<?= $active === 'ai_settings' ? 'active' : '' ?>">AI settings</a>
-        <a href="/admin/plan.php"        class="<?= $active === 'plan'        ? 'active' : '' ?>">💳 Plan &amp; billing</a>
-        <?php endif; ?>
-        <a href="/admin/my_invoices.php" class="<?= $active === 'my_invoices' ? 'active' : '' ?>">📄 My invoices</a>
-      </details>
-
-      <?php if ($fnbActive): ?>
-        <!-- ============ 🍜 F&B ============ -->
-        <details class="nav-group" data-group="fnb"<?= $sb_openGroup('fnb') ?>>
-          <summary>🍜 F&amp;B module</summary>
-          <a href="/admin/fnb_orders.php"    class="<?= $active === 'fnb_orders'    ? 'active' : '' ?>">📋 Orders</a>
-          <a href="/admin/fnb_menu.php"      class="<?= $active === 'fnb_menu'      ? 'active' : '' ?>">🍜 Menu</a>
-          <a href="/admin/fnb_analytics.php" class="<?= $active === 'fnb_analytics' ? 'active' : '' ?>">📊 Analytics</a>
-          <a href="/admin/fnb_flow_debug.php" class="<?= $active === 'fnb_flow_debug' ? 'active' : '' ?>">🔍 Chat-order debug</a>
-        </details>
+    <!-- ============ Workspace setup ============ -->
+    <!-- Each link shown only to the roles its page's require_role() allows. -->
+    <details class="nav-group" data-group="workspace"<?= $sb_openGroup('workspace') ?>>
+      <summary><?= ui_icon('building') ?> Workspace</summary>
+      <?php if ($sb_isOwner): ?>
+      <a href="/admin/channels.php"        class="<?= $active === 'channels'        ? 'active' : '' ?>">Channels</a>
       <?php endif; ?>
+      <a href="/admin/channels_health.php" class="<?= $active === 'channels_health' ? 'active' : '' ?>">Channel health</a>
+      <?php if ($sb_isOwner): ?>
+      <a href="/admin/webchat.php"     class="<?= $active === 'webchat'     ? 'active' : '' ?>">Website chat widget</a>
+      <?php endif; ?>
+      <a href="/admin/nfc_cards.php"   class="<?= $active === 'nfc_cards'   ? 'active' : '' ?>">NFC and QR cards</a>
+      <?php if ($sb_isOwner): ?>
+      <a href="/admin/users.php"       class="<?= $active === 'users'       ? 'active' : '' ?>">Team members</a>
+      <a href="/admin/departments.php" class="<?= $active === 'departments' ? 'active' : '' ?>">Departments</a>
+      <a href="/admin/branches.php"    class="<?= $active === 'branches'    ? 'active' : '' ?>">Branches</a>
+      <a href="/admin/routing.php"     class="<?= $active === 'routing'     ? 'active' : '' ?>">Routing rules</a>
+      <?php endif; ?>
+    </details>
+
+    <!-- ============ Settings ============ -->
+    <details class="nav-group" data-group="settings"<?= $sb_openGroup('settings') ?>>
+      <summary><?= ui_icon('settings') ?> Settings</summary>
+      <?php if ($sb_isOwner): ?>
+      <a href="/admin/settings.php"    class="<?= $active === 'settings'    ? 'active' : '' ?>">Workspace settings</a>
+      <a href="/admin/ai_settings.php" class="<?= $active === 'ai_settings' ? 'active' : '' ?>">AI settings</a>
+      <a href="/admin/plan.php"        class="<?= $active === 'plan'        ? 'active' : '' ?>">Plan and billing</a>
+      <?php endif; ?>
+      <a href="/admin/my_invoices.php" class="<?= $active === 'my_invoices' ? 'active' : '' ?>">My invoices</a>
+      <?php if (!$showWizardBadge): ?>
+      <a href="/admin/setup_wizard.php" class="<?= $active === 'setup_wizard' ? 'active' : '' ?>">Quick setup</a>
+      <?php endif; ?>
+    </details>
+
+    <?php if ($fnbActive): ?>
+      <!-- ============ F&B ============ -->
+      <details class="nav-group" data-group="fnb"<?= $sb_openGroup('fnb') ?>>
+        <summary><?= ui_icon('utensils') ?> F&amp;B module</summary>
+        <a href="/admin/fnb_orders.php"     class="<?= $active === 'fnb_orders'     ? 'active' : '' ?>">Orders</a>
+        <a href="/admin/fnb_menu.php"       class="<?= $active === 'fnb_menu'       ? 'active' : '' ?>">Menu</a>
+        <a href="/admin/fnb_analytics.php"  class="<?= $active === 'fnb_analytics'  ? 'active' : '' ?>">Analytics</a>
+        <a href="/admin/fnb_flow_debug.php" class="<?= $active === 'fnb_flow_debug' ? 'active' : '' ?>">Chat-order check</a>
+      </details>
+    <?php endif; ?>
     <?php endif; ?>
 
     <?php if (is_platform_admin() && !is_impersonating()): ?>
-      <!-- ============ 🛠 Platform tools (platform admin) ============ -->
+      <!-- ============ Platform (platform admin) ============ -->
       <details class="nav-group nav-group-platform" data-group="platform"<?= $sb_openGroup('platform') ?>>
-        <summary>🛠 Platform</summary>
-        <a href="/admin/workspaces.php"      class="<?= $active === 'workspaces'      ? 'active' : '' ?>">Workspaces</a>
-        <a href="/admin/channels_debug.php"  class="<?= $active === 'channels_debug'  ? 'active' : '' ?>">🩺 Channels health</a>
-        <a href="/admin/ai_billing.php"      class="<?= $active === 'ai_billing'      ? 'active' : '' ?>">💰 AI billing</a>
-        <a href="/admin/invoices.php"        class="<?= $active === 'invoices'        ? 'active' : '' ?>">💳 Invoices</a>
-        <a href="/admin/mail_settings.php"     class="<?= $active === 'mail_settings'     ? 'active' : '' ?>">✉️ Mail settings</a>
-        <a href="/admin/mail_test.php"         class="<?= $active === 'mail_test'         ? 'active' : '' ?>">🧪 Mail test</a>
-        <a href="/admin/business_info.php"     class="<?= $active === 'business_info'     ? 'active' : '' ?>">🏢 Business info</a>
-        <a href="/admin/broadcast_pricing.php" class="<?= $active === 'broadcast_pricing' ? 'active' : '' ?>">📣 Broadcast pricing</a>
-        <a href="/admin/broadcast_credits.php" class="<?= $active === 'broadcast_credits' ? 'active' : '' ?>">🎁 Broadcast credits</a>
-        <a href="/admin/pricing.php"           class="<?= $active === 'pricing'           ? 'active' : '' ?>">Seat pricing</a>
-        <a href="/admin/legal.php"             class="<?= $active === 'legal'             ? 'active' : '' ?>">Legal text (T&amp;C)</a>
-        <a href="/admin/branding.php"          class="<?= $active === 'branding'          ? 'active' : '' ?>">Branding &amp; icon</a>
-        <a href="/admin/evolution_defaults.php" class="<?= $active === 'evolution_defaults' ? 'active' : '' ?>">⚙️ WhatsApp Bridge defaults</a>
-        <a href="/admin/evolution_connect.php" class="<?= $active === 'evolution_connect' ? 'active' : '' ?>">Connect WhatsApp</a>
-        <a href="/admin/webhook_log.php"       class="<?= $active === 'webhook_log'       ? 'active' : '' ?>">Webhook log</a>
-        <a href="/admin/connection_debug.php"  class="<?= $active === 'connection_debug'  ? 'active' : '' ?>">Connection debug</a>
+        <summary><?= ui_icon('building') ?> Platform</summary>
+        <a href="/admin/workspaces.php"         class="<?= $active === 'workspaces'         ? 'active' : '' ?>">Workspaces</a>
+        <a href="/admin/ai_billing.php"         class="<?= $active === 'ai_billing'         ? 'active' : '' ?>">AI billing</a>
+        <a href="/admin/invoices.php"           class="<?= $active === 'invoices'           ? 'active' : '' ?>">Invoices</a>
+        <a href="/admin/business_info.php"      class="<?= $active === 'business_info'      ? 'active' : '' ?>">Business info</a>
+        <a href="/admin/broadcast_pricing.php"  class="<?= $active === 'broadcast_pricing'  ? 'active' : '' ?>">Broadcast pricing</a>
+        <a href="/admin/broadcast_credits.php"  class="<?= $active === 'broadcast_credits'  ? 'active' : '' ?>">Broadcast credits</a>
+        <a href="/admin/pricing.php"            class="<?= $active === 'pricing'            ? 'active' : '' ?>">Seat pricing</a>
+        <a href="/admin/legal.php"              class="<?= $active === 'legal'              ? 'active' : '' ?>">Legal text</a>
+        <a href="/admin/branding.php"           class="<?= $active === 'branding'           ? 'active' : '' ?>">Branding and icon</a>
+        <a href="/admin/mail_settings.php"      class="<?= $active === 'mail_settings'      ? 'active' : '' ?>">Mail settings</a>
+        <a href="/admin/evolution_defaults.php" class="<?= $active === 'evolution_defaults' ? 'active' : '' ?>">WhatsApp bridge defaults</a>
+        <a href="/admin/evolution_connect.php"  class="<?= $active === 'evolution_connect'  ? 'active' : '' ?>">Connect WhatsApp</a>
+      </details>
+    <?php endif; ?>
+
+    <?php if ($sb_showSupport): ?>
+      <!-- ============ Support tools ============
+           Debug and log pages, kept apart so day-to-day menus stay short.
+           Platform admins see them always; while impersonating a
+           workspace only the per-workspace ones are shown. -->
+      <details class="nav-group nav-group-support" data-group="support"<?= $sb_openGroup('support') ?>>
+        <summary><?= ui_icon('wrench') ?> Support tools</summary>
+        <?php if (!is_impersonating()): ?>
+        <a href="/admin/channels_debug.php" class="<?= $active === 'channels_debug' ? 'active' : '' ?>">All channels health</a>
+        <a href="/admin/mail_test.php"      class="<?= $active === 'mail_test'      ? 'active' : '' ?>">Mail test</a>
+        <?php endif; ?>
+        <a href="/admin/webhook_log.php"      class="<?= $active === 'webhook_log'      ? 'active' : '' ?>">Webhook log</a>
+        <a href="/admin/connection_debug.php" class="<?= $active === 'connection_debug' ? 'active' : '' ?>">Connection check</a>
       </details>
     <?php endif; ?>
   </nav>
 
+  <!-- ============ User menu ============
+       Name, availability status, PIN and log out live behind one
+       button instead of four stacked controls. -->
   <div class="sidebar-footer">
-    <div class="user-card">
-      <div class="user-avatar"><?= e(strtoupper(substr($current_user['name'] ?? '?', 0, 1))) ?></div>
-      <div class="user-meta">
-        <div class="user-name"><?= e($current_user['name'] ?? '') ?></div>
-        <div class="user-role"><?= e(role_label($current_user['role'] ?? 'agent')) ?></div>
+    <details class="user-menu" id="user-menu">
+      <summary class="user-card" aria-label="Your account menu">
+        <span class="user-avatar"><?= e(strtoupper(substr($current_user['name'] ?? '?', 0, 1))) ?>
+          <span class="avail-dot avail-dot-<?= e($sb_availability) ?>" id="avail-dot" aria-hidden="true"></span>
+        </span>
+        <span class="user-meta">
+          <span class="user-name"><?= e($current_user['name'] ?? '') ?></span>
+          <span class="user-role"><?= e(role_label($current_user['role'] ?? 'agent')) ?> · <span id="avail-text"><?= e(ucfirst($sb_availability)) ?></span></span>
+        </span>
+        <?= ui_icon('chevron-down', 16) ?>
+      </summary>
+      <div class="user-menu-panel">
+        <!-- Availability — used by branch rotation to skip busy/away
+             users when picking the next assignee. Purely self-serve. -->
+        <div class="avail-toggle" id="avail-toggle" data-current="<?= e($sb_availability) ?>" role="group" aria-label="Your status">
+          <span class="avail-label">Status</span>
+          <button type="button" data-value="available"
+                  class="avail-btn <?= $sb_availability === 'available' ? 'on' : '' ?>"
+                  title="Available for new leads"><span class="avail-dot avail-dot-available"></span>Available</button>
+          <button type="button" data-value="busy"
+                  class="avail-btn <?= $sb_availability === 'busy' ? 'on' : '' ?>"
+                  title="Busy — only get a lead if nobody is free"><span class="avail-dot avail-dot-busy"></span>Busy</button>
+          <button type="button" data-value="away"
+                  class="avail-btn <?= $sb_availability === 'away' ? 'on' : '' ?>"
+                  title="Away — skipped by rotation"><span class="avail-dot avail-dot-away"></span>Away</button>
+        </div>
+        <a href="/admin/set_pin.php" class="user-menu-link<?= $active === 'set_pin' ? ' active' : '' ?>" title="Set a 6-digit PIN for quick unlock on this device">
+          <?= ui_icon('lock', 16) ?> <?= $sb_hasPin ? 'Change PIN' : 'Set PIN' ?>
+        </a>
+        <a class="user-menu-link" href="/logout.php"><?= ui_icon('logout', 16) ?> Log out</a>
       </div>
-    </div>
-
-    <!-- Availability toggle — used by branch rotation to skip busy/away
-         users when picking the next assignee. Purely self-serve. -->
-    <a href="/admin/set_pin.php" class="pin-link<?= $active === 'set_pin' ? ' active' : '' ?>" title="Set a 6-digit PIN for quick unlock on this device">
-      🔒 <?= $sb_hasPin ?? false ? 'Change PIN' : 'Set PIN' ?>
-    </a>
-
-    <div class="avail-toggle" id="avail-toggle" data-current="<?= e($sb_availability) ?>">
-      <span class="avail-label muted small">Status</span>
-      <button type="button" data-value="available"
-              class="avail-btn <?= $sb_availability === 'available' ? 'on' : '' ?>"
-              title="Available for new leads">🟢</button>
-      <button type="button" data-value="busy"
-              class="avail-btn <?= $sb_availability === 'busy' ? 'on' : '' ?>"
-              title="Busy — only get a lead if nobody free">🟡</button>
-      <button type="button" data-value="away"
-              class="avail-btn <?= $sb_availability === 'away' ? 'on' : '' ?>"
-              title="Away — skipped by rotation">⚫</button>
-    </div>
-
-    <a class="btn-logout" href="/logout.php">Logout</a>
+    </details>
   </div>
 </aside>
 
@@ -297,6 +309,10 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
                             b.classList.toggle('on', b.dataset.value === val);
                         });
                         box.dataset.current = val;
+                        var dot = document.getElementById('avail-dot');
+                        if (dot) dot.className = 'avail-dot avail-dot-' + val;
+                        var txt = document.getElementById('avail-text');
+                        if (txt) txt.textContent = val.charAt(0).toUpperCase() + val.slice(1);
                     }
                 });
         });

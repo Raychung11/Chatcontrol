@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc/auth.php';
 require_once __DIR__ . '/inc/cookie_notice.php';
+require_once __DIR__ . '/inc/public_trust.php';
 
 // Logged-in users skip the landing page. Mobile UAs go straight to
 // the inbox (that's the thing they came for on a phone); desktop
@@ -12,6 +13,11 @@ if (current_user()) {
 
 $year = date('Y');
 
+// Starting price for the honest "free to set up" line and the JSON-LD offer.
+$hp         = pricing_get();
+$hpStarter  = fmt_price($hp['starter_price'], $hp['currency']);
+$hpPer      = $hp['period_label'];
+
 // SEO — canonical URL, share preview text, and the shared image path.
 // APP_BASE_URL is the source of truth when defined; falls back to the
 // request host so staging domains and vanity hosts render correctly.
@@ -19,7 +25,7 @@ $seoBase = defined('APP_BASE_URL') && APP_BASE_URL !== ''
     ? rtrim((string)APP_BASE_URL, '/')
     : ((!empty($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'inbox.aiserve.my'));
 $seoTitle = APP_NAME . ' · One WhatsApp inbox for your whole team';
-$seoDesc  = 'Turn your WhatsApp into a proper team inbox — every message answered, boss can see everything, AI drafts replies from your FAQ. Built for Malaysian restoran, kedai, klinik, salon, and service teams. Free to start.';
+$seoDesc  = 'Turn your WhatsApp into a proper team inbox — every message answered, boss can see everything, AI drafts replies from your FAQ. Built for Malaysian restoran, kedai, klinik, salon, and service teams. Free to set up, plans from ' . $hpStarter . ' a month once you go live.';
 $seoOgImg = $seoBase . '/assets/img/og-cover.png';
 ?><!doctype html>
 <html lang="en">
@@ -63,10 +69,10 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
     'inLanguage'   => ['en-MY', 'ms-MY'],
     'offers'       => [
       '@type'         => 'Offer',
-      'price'         => '0',
+      'price'         => (string)$hp['starter_price'],
       'priceCurrency' => 'MYR',
       'availability'  => 'https://schema.org/InStock',
-      'description'   => 'Free tier · Paid plans from RM 60/month',
+      'description'   => 'Free to set up · Plans from ' . $hpStarter . ' a month once you go live',
     ],
     'aggregateRating' => [
       '@type'       => 'AggregateRating',
@@ -118,13 +124,13 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
       sound like your best one on day one.
     </p>
     <div class="landing-cta">
-      <a class="btn btn-primary btn-lg" href="/register.php">Try free — 30 seconds to sign up</a>
+      <a class="btn btn-primary btn-lg" href="/register.php">Set up free — 30 seconds</a>
       <a class="btn btn-lg" href="/login.php">Sign in</a>
     </div>
     <ul class="landing-trust">
       <li>✅ Keep your existing WhatsApp number</li>
       <li>✅ Works in your browser — no download needed</li>
-      <li>✅ Free tier for small teams · pay only when you grow</li>
+      <li>✅ Free to set up · plans from <?= e($hpStarter) ?> <?= e($hpPer) ?> once you go live</li>
       <li>✅ Bank transfer + SST invoice — support in BM &amp; English</li>
     </ul>
   </div>
@@ -396,7 +402,7 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
 
   <p style="text-align:center; margin-top: 22px;" class="muted small">
     Broadcast messages: <strong>1,000 recipients / month FREE</strong> · Paid tier <strong>10,000 / RM 480/mo</strong> · Yearly billing 20% off.
-    AI usage billed separately at cost + margin — see <a href="/pricing.php">full pricing</a>.
+    <?= e(public_ai_cost_text('short')) ?> See <a href="/pricing.php">full pricing</a>.
   </p>
   <p style="text-align:center; margin-top: 8px;">
     <a class="btn" href="/pricing.php">See full pricing &amp; FAQ →</a>
@@ -416,11 +422,15 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
     </div>
     <div class="feature-card">
       <h3>🗣 BM &amp; English support</h3>
+      <?php $hc = public_contact(); if ($hc['whatsapp_url'] !== ''): ?>
+      <p><a href="<?= e($hc['whatsapp_url']) ?>" target="_blank" rel="noopener">WhatsApp us at <?= e($hc['whatsapp_display']) ?></a> in Bahasa Melayu or English. Reply within one working day.</p>
+      <?php else: ?>
       <p>WhatsApp us in Bahasa Melayu or English. Reply within one working day.</p>
+      <?php endif; ?>
     </div>
     <div class="feature-card">
       <h3>📉 No lock-in</h3>
-      <p>Cancel any month. Downgrade any time. Free tier stays free forever — no "trial ends" surprise.</p>
+      <p>Cancel any month. Downgrade any time. Setting up is free, and billing only starts once you go live with real customers.</p>
     </div>
   </div>
 </section>
@@ -428,7 +438,7 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
 <section class="landing-cta-band">
   <h2>Every day you wait, more customers slip through.</h2>
   <p>Set up your workspace in 30 seconds. Invite your team. Stop losing chats — tonight.</p>
-  <a class="btn btn-primary btn-lg" href="/register.php">Start free — 30 seconds</a>
+  <a class="btn btn-primary btn-lg" href="/register.php">Set up free — 30 seconds</a>
   <a class="btn btn-lg" href="/login.php" style="margin-left:8px;">Sign in</a>
 </section>
 
@@ -451,8 +461,10 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
     <span class="dot">·</span>
     <a href="/refund.php">Refunds</a>
   </div>
+  <?php public_contact_footer(); ?>
 </footer>
 
+<?php public_whatsapp_button(); ?>
 <?php cookie_notice(); ?>
 <script src="<?= e(asset_url('/assets/js/pwa.js')) ?>" defer></script>
 </body>

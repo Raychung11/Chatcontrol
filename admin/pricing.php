@@ -97,6 +97,15 @@ $fields = [
         'hint'  => 'Rate charged per recipient send on the PAYG plan. No monthly cap. Displayed in the same currency as above.',
         'step'  => '0.01',
     ],
+    'pricing_ai_cost_model' => [
+        'label'   => 'How AI usage is billed (public wording)',
+        'type'    => 'select',
+        'options' => [
+            'managed' => 'We run the AI and bill usage at cost + margin',
+            'byok'    => 'Customers bring their own Anthropic key (no markup)',
+        ],
+        'hint'    => 'Sets the one AI-cost sentence used on the home page and the pricing FAQ, so they always agree.',
+    ],
 ];
 
 if (is_post()) {

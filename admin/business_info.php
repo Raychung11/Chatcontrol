@@ -76,6 +76,13 @@ $fields = [
         'max'   => 60,
         'optional' => true,
     ],
+    'operator_whatsapp' => [
+        'label' => 'WhatsApp number (public)',
+        'type'  => 'text',
+        'hint'  => 'Shown on the public site as a "WhatsApp us" button and in the footer. Full number with country code, e.g. 60123456789. Leave blank to hide.',
+        'max'   => 30,
+        'optional' => true,
+    ],
     'operator_jurisdiction' => [
         'label' => 'Legal jurisdiction',
         'type'  => 'text',
@@ -151,7 +158,7 @@ layout_start($current_user, 'Business info', 'business_info');
         endforeach; ?>
 
         <h3 style="margin: 12px 0 -4px;">Contact</h3>
-        <?php foreach (['operator_address','operator_email','operator_phone'] as $k):
+        <?php foreach (['operator_address','operator_email','operator_phone','operator_whatsapp'] as $k):
             render_platform_setting_field($k, $fields[$k], (string)($cur[$k] ?? ''));
         endforeach; ?>
 

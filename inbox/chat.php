@@ -56,11 +56,13 @@ $mstmt = $db->prepare(
      LEFT JOIN users u ON u.id = m.sender_user_id
      WHERE m.conversation_id = ?
        AND (m.deleted_at IS NULL)
-     ORDER BY m.created_at ASC, m.id ASC
+     ORDER BY m.created_at DESC, m.id DESC
      LIMIT 500'
 );
 $mstmt->execute([$conversationId]);
-$messages = $mstmt->fetchAll();
+// Newest 500, flipped back to chronological order so the stream (and
+// data-last-msg-id used by the poller) still ends on the latest message.
+$messages = array_reverse($mstmt->fetchAll());
 
 // Internal notes — LEFT JOIN so system-generated notes (user_id NULL)
 // still render. F&B order-created notes and flow-emitted 'save_note'
@@ -150,7 +152,7 @@ $windowOpen = !$enforceWindow || is_within_service_window($conv['service_window_
 
 layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id']), 'inbox');
 ?>
-<div class="chat-shell" data-conversation-id="<?= (int)$conv['id'] ?>">
+<div class="chat-shell" data-conversation-id="<?= (int)$conv['id'] ?>" data-user-role="<?= e((string)($current_user['role'] ?? 'agent')) ?>">
 
   <section class="chat-main">
     <header class="chat-header">
@@ -221,7 +223,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
             Click <em>Take over</em> to stop the AI and reply yourself — it won't touch this thread again until you unassign it.
           </span>
         </div>
-        <form method="post" action="/api/conversation_action.php" style="margin:0;">
+        <form method="post" action="/api/conversation_action.php" class="conv-action-form" data-action="assign" style="margin:0;">
           <?= csrf_field() ?>
           <input type="hidden" name="action"           value="assign">
           <input type="hidden" name="conversation_id"  value="<?= (int)$conv['id'] ?>">
@@ -314,7 +316,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
             </div>
           <?php endif; ?>
           <textarea name="message_text" id="composer-text" rows="2" maxlength="4000"
-                    placeholder="Type a reply (the customer will see this on WhatsApp)…" required></textarea>
+                    placeholder="Type a reply (the customer will see this on WhatsApp)…"></textarea>
           <div class="composer-actions">
             <div class="composer-extras">
               <?php if ($aiEnabled): ?>
@@ -580,6 +582,9 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
 
     <?php if ($fnbOrders): ?>
       <?php
+        // F&B order pages require manager / super admin; agents see the
+        // list but without links they can't open.
+        $canOpenFnb = in_array($current_user['role'] ?? 'agent', ['super_admin', 'manager'], true);
         $orderCurrency = platform_setting('pricing_currency', 'RM');
         $statusColor = [
           'new'        => ['bg' => '#fef3c7', 'fg' => '#78350f', 'label' => 'New'],
@@ -595,9 +600,13 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
           <?php foreach ($fnbOrders as $o):
             $s = $statusColor[$o['status']] ?? ['bg' => '#f1f5f9', 'fg' => '#334155', 'label' => ucfirst((string)$o['status'])];
           ?>
+            <?php if ($canOpenFnb): ?>
             <a href="/admin/fnb_order_view.php?id=<?= (int)$o['id'] ?>"
                style="display:block; padding:8px 10px; border:1px solid #e3e8ee; border-radius:6px; text-decoration:none; color:#0f172a; background:#fff;"
                title="Open on kanban / dashboard">
+            <?php else: ?>
+            <div style="display:block; padding:8px 10px; border:1px solid #e3e8ee; border-radius:6px; color:#0f172a; background:#fff;">
+            <?php endif; ?>
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                 <strong style="font-size:13px;">#<?= e((string)$o['order_number']) ?></strong>
                 <span style="background: <?= e($s['bg']) ?>; color: <?= e($s['fg']) ?>; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;">
@@ -609,14 +618,16 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
                 · <?= e((string)$o['order_type']) ?>
                 · <?= e(fmt_dt($o['created_at'], 'M j, H:i')) ?>
               </div>
-            </a>
+            <?= $canOpenFnb ? '</a>' : '</div>' ?>
           <?php endforeach; ?>
         </div>
+        <?php if ($canOpenFnb): ?>
         <div style="margin-top:8px;">
           <a class="btn btn-sm" href="/admin/fnb_orders.php" style="width:100%; text-align:center;">
             📋 Open F&B kanban →
           </a>
         </div>
+        <?php endif; ?>
       </div>
     <?php endif; ?>
 

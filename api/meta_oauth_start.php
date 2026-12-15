@@ -26,12 +26,11 @@ if (!is_platform_admin()) {
     http_response_code(403);
     exit('Platform admin only.');
 }
-if (is_impersonating()) {
-    // Connecting a Page while impersonating would attach it to the
-    // impersonated workspace via session state that's easy to confuse.
-    // Force the operator to sign out of the impersonation first.
-    redirect('/dashboard.php');
-}
+// Impersonation is allowed: that's how a platform admin connects a
+// customer's FB/IG Page. current_user()['company_id'] already holds the
+// impersonated workspace, and it's pinned in the session below; the
+// callback refuses to attach the Page if the effective workspace has
+// changed by the time Facebook redirects back.
 if (!meta_is_configured()) {
     redirect('/admin/channel_connect_meta.php?platform=facebook');
 }
@@ -46,7 +45,7 @@ if (!in_array($platform, ['facebook', 'instagram'], true)) {
 $state = bin2hex(random_bytes(16));
 $_SESSION['meta_oauth_state']      = $state;
 $_SESSION['meta_oauth_platform']   = $platform;
-$_SESSION['meta_oauth_company_id'] = (int)$user['company_id'];
+$_SESSION['meta_oauth_company_id'] = (int)$user['company_id'];   // impersonated workspace when impersonating
 $_SESSION['meta_oauth_user_id']    = (int)$user['id'];
 
 $authUrl = meta_build_auth_url(

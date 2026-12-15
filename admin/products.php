@@ -71,26 +71,35 @@ if (is_post()) {
         $id = (int)($_POST['id'] ?? 0);
         $name = trim((string)($_POST['name'] ?? ''));
         if ($id > 0 && $name !== '') {
-            $priceRaw = trim((string)($_POST['price'] ?? ''));
-            $db->prepare(
-                'UPDATE products
-                 SET sku=?, name=?, category=?, price=?, currency=?, description=?,
-                     image_url=?, product_url=?, in_stock=?, status=?
-                 WHERE id=? AND company_id=?'
-            )->execute([
-                trim((string)($_POST['sku'] ?? '')) ?: null,
-                $name,
-                trim((string)($_POST['category'] ?? '')) ?: null,
-                $priceRaw !== '' ? (float)$priceRaw : null,
-                trim((string)($_POST['currency'] ?? '')) ?: null,
-                trim((string)($_POST['description'] ?? '')) ?: null,
-                trim((string)($_POST['image_url'] ?? '')) ?: null,
-                trim((string)($_POST['product_url'] ?? '')) ?: null,
-                empty($_POST['out_of_stock']) ? 1 : 0,
-                !empty($_POST['archived']) ? 'archived' : 'active',
-                $id, $companyId,
-            ]);
-            $msg = 'Product updated.';
+            try {
+                $priceRaw = trim((string)($_POST['price'] ?? ''));
+                $db->prepare(
+                    'UPDATE products
+                     SET sku=?, name=?, category=?, price=?, currency=?, description=?,
+                         image_url=?, product_url=?, in_stock=?, status=?
+                     WHERE id=? AND company_id=?'
+                )->execute([
+                    trim((string)($_POST['sku'] ?? '')) ?: null,
+                    $name,
+                    trim((string)($_POST['category'] ?? '')) ?: null,
+                    $priceRaw !== '' ? (float)$priceRaw : null,
+                    trim((string)($_POST['currency'] ?? '')) ?: null,
+                    trim((string)($_POST['description'] ?? '')) ?: null,
+                    trim((string)($_POST['image_url'] ?? '')) ?: null,
+                    trim((string)($_POST['product_url'] ?? '')) ?: null,
+                    empty($_POST['out_of_stock']) ? 1 : 0,
+                    !empty($_POST['archived']) ? 'archived' : 'active',
+                    $id, $companyId,
+                ]);
+                $msg = 'Product updated.';
+            } catch (PDOException $e) {
+                if ((int)($e->errorInfo[1] ?? 0) === 1062) {
+                    $err = 'Another product in this workspace already uses that SKU. Pick a different SKU or leave it blank.';
+                } else {
+                    error_log('[products update] ' . $e->getMessage());
+                    $err = 'Could not update the product.';
+                }
+            }
         }
     } elseif ($action === 'delete') {
         $id = (int)($_POST['id'] ?? 0);
@@ -384,7 +393,7 @@ layout_start($current_user, $page_title, $active_nav);
                   <button type="button" class="btn btn-secondary" data-close="<?= (int)$p['id'] ?>">Cancel</button>
                 </div>
               </form>
-              <form method="post" onsubmit="return confirm('Delete this product? This can't be undone.');" style="margin-top:8px;">
+              <form method="post" onsubmit="return confirm('Delete this product? This cannot be undone.');" style="margin-top:8px;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">

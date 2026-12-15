@@ -30,6 +30,12 @@ if ($q !== '') {
     $like = '%' . $q . '%';
     array_push($params, $like, $like, $like, $like);
 }
+// Branch-restricted users only search contacts in their branches.
+$allowedBranches = user_visible_branch_ids($user);
+if ($allowedBranches !== null) {
+    $where[] = 'branch_id IN (' . implode(',', array_fill(0, count($allowedBranches), '?')) . ')';
+    foreach ($allowedBranches as $bid) $params[] = $bid;
+}
 if ($exclude > 0) {
     $where[] = 'id != ?';
     $params[] = $exclude;

@@ -112,7 +112,7 @@ $conversationTotals = function (string $start, string $end) use ($db, $companyId
              SUM(c.status = 'closed')    AS s_closed,
              SUM(c.status = 'escalated') AS s_escalated,
              SUM(c.assigned_user_id IS NULL AND c.status <> 'closed') AS unassigned,
-             AVG(TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at)) AS avg_first_response_secs,
+             AVG(CASE WHEN c.first_response_at >= c.last_customer_message_at THEN TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at) END) AS avg_first_response_secs,
              AVG(TIMESTAMPDIFF(SECOND, c.created_at, c.resolved_at)) AS avg_resolution_secs
            FROM conversations c $join WHERE $w";
     $st = $db->prepare($sql); $st->execute($p);
@@ -162,7 +162,7 @@ $perAgent = $db->prepare(
              AND m.created_at BETWEEN ? AND ?
              ' . ($fChannel > 0 ? ' AND m.channel_id = ?' : '') . '
         ) AS replies_sent,
-        (SELECT AVG(TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at))
+        (SELECT AVG(CASE WHEN c.first_response_at >= c.last_customer_message_at THEN TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at) END)
            FROM conversations c
            WHERE c.assigned_user_id = u.id AND c.first_response_at IS NOT NULL
              AND c.created_at BETWEEN ? AND ?
@@ -193,7 +193,7 @@ $perChannelSql =
     "SELECT COALESCE(ch.name, 'Unassigned') AS name,
             COALESCE(ch.provider, 'none')   AS provider,
             COUNT(c.id) AS conv_count,
-            AVG(TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at)) AS avg_response_secs,
+            AVG(CASE WHEN c.first_response_at >= c.last_customer_message_at THEN TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at) END) AS avg_response_secs,
             (SELECT COUNT(*) FROM messages m
               WHERE m.channel_id = ch.id AND m.direction = 'outgoing'
                 AND m.status = 'failed' AND m.created_at BETWEEN ? AND ?) AS failed
@@ -214,7 +214,7 @@ try {
     $st = $db->prepare(
         "SELECT COALESCE(b.name, 'Unassigned branch') AS name, b.id AS bid,
                 COUNT(c.id) AS conv_count,
-                AVG(TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at)) AS avg_response_secs
+                AVG(CASE WHEN c.first_response_at >= c.last_customer_message_at THEN TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at) END) AS avg_response_secs
          FROM conversations c
          INNER JOIN contacts ct ON ct.id = c.contact_id
          LEFT  JOIN branches b  ON b.id = ct.branch_id

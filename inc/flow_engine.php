@@ -194,7 +194,7 @@ function flow_engine_advance_instance(PDO $db, array $inst, string $customerRepl
     // The instance was waiting on a wait_reply node. Save the reply into
     // state[vars][var_name] if the node had one configured.
     $nodeId = (int)$inst['current_node_id'];
-    $node   = flow_engine_node($db, $nodeId);
+    $node   = flow_engine_node($db, $nodeId, (int)($inst['flow_id'] ?? 0));
     if ($node && $node['node_type'] === 'wait_reply') {
         $cfg = flow_engine_config($node);
         $varName = trim((string)($cfg['var_name'] ?? ''));
@@ -223,7 +223,7 @@ function flow_engine_walk(PDO $db, array $inst): void
             flow_engine_complete_instance($db, (int)$inst['id']);
             return;
         }
-        $node = flow_engine_node($db, $nodeId);
+        $node = flow_engine_node($db, $nodeId, (int)($inst['flow_id'] ?? 0));
         if (!$node) {
             flow_engine_fail_instance($db, (int)$inst['id'], 'Node not found: ' . $nodeId);
             return;
@@ -790,8 +790,15 @@ function flow_engine_config(array $node): array
     return is_array($c) ? $c : [];
 }
 
-function flow_engine_node(PDO $db, int $nodeId): ?array
+function flow_engine_node(PDO $db, int $nodeId, int $flowId = 0): ?array
 {
+    // When the instance's flow is known, only accept nodes of that flow so
+    // a stray/foreign node id can never execute another workspace's node.
+    if ($flowId > 0) {
+        $s = $db->prepare('SELECT * FROM flow_nodes WHERE id = ? AND flow_id = ? LIMIT 1');
+        $s->execute([$nodeId, $flowId]);
+        return $s->fetch() ?: null;
+    }
     $s = $db->prepare('SELECT * FROM flow_nodes WHERE id = ? LIMIT 1');
     $s->execute([$nodeId]);
     return $s->fetch() ?: null;

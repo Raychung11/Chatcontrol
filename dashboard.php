@@ -29,51 +29,72 @@
 
 require_once __DIR__ . '/inc/layout.php';
 require_once __DIR__ . '/inc/channels.php';   // channels_stale_banner_html()
+require_once __DIR__ . '/inc/inbox_query.php'; // inbox_visibility_where()
 
 $current_user = require_login();
 $companyId    = (int)$current_user['company_id'];
 $userId       = (int)$current_user['id'];
 $db           = aiserve_db();
+$role         = $current_user['role'] ?? 'agent';
+// Link targets: broadcasts / import / flows require manager+; the
+// webhook log is platform-admin only (admin/webhook_log.php).
+$canManageTools = in_array($role, ['super_admin', 'manager'], true);
+$canWebhookLog  = $role === 'super_admin' && is_platform_admin();
+
+// Same role / channel / branch visibility as the inbox list, so
+// restricted users only see numbers / rows for chats they can open.
+// Aliases: conversations c, contacts ct.
+[$visWhere, $visParams] = inbox_visibility_where($current_user);
+$visSql = $visWhere ? ' AND ' . implode(' AND ', $visWhere) : '';
+// Message-based counts only need the conversation join when restricted.
+$msgVisJoin = $visSql !== ''
+    ? ' INNER JOIN conversations c ON c.id = m.conversation_id INNER JOIN contacts ct ON ct.id = c.contact_id'
+    : '';
 
 // -------------------- KPI tiles --------------------
 $stats = $db->prepare(
     'SELECT
-       SUM(status <> "closed")                                          AS open_total,
-       SUM(assigned_user_id IS NULL AND status <> "closed")             AS unassigned,
-       SUM(assigned_user_id = ? AND status <> "closed")                 AS mine,
-       SUM(status = "escalated")                                        AS escalated,
-       SUM(status = "closed" AND DATE(updated_at) = CURDATE())          AS closed_today
-     FROM conversations WHERE company_id = ?'
+       SUM(c.status <> "closed")                                        AS open_total,
+       SUM(c.assigned_user_id IS NULL AND c.status <> "closed")         AS unassigned,
+       SUM(c.assigned_user_id = ? AND c.status <> "closed")             AS mine,
+       SUM(c.status = "escalated")                                      AS escalated,
+       SUM(c.status = "closed" AND DATE(c.updated_at) = CURDATE())      AS closed_today
+     FROM conversations c
+     INNER JOIN contacts ct ON ct.id = c.contact_id
+     WHERE c.company_id = ?' . $visSql
 );
-$stats->execute([$userId, $companyId]);
+$stats->execute(array_merge([$userId, $companyId], $visParams));
 $stats = $stats->fetch() ?: [];
 
-$msgsToday = (int)$db->query(
-    "SELECT COUNT(*) FROM messages
-     WHERE company_id = $companyId AND DATE(created_at) = CURDATE()"
-)->fetchColumn();
+$msgsTodayStmt = $db->prepare(
+    'SELECT COUNT(*) FROM messages m' . $msgVisJoin . '
+     WHERE m.company_id = ? AND DATE(m.created_at) = CURDATE()' . $visSql
+);
+$msgsTodayStmt->execute(array_merge([$companyId], $visParams));
+$msgsToday = (int)$msgsTodayStmt->fetchColumn();
 
 $avgResp = $db->prepare(
-    'SELECT AVG(TIMESTAMPDIFF(SECOND, last_customer_message_at, first_response_at))
-     FROM conversations
-     WHERE company_id = ?
-       AND DATE(first_response_at) = CURDATE()
-       AND first_response_at IS NOT NULL
-       AND last_customer_message_at IS NOT NULL
-       AND first_response_at >= last_customer_message_at'
+    'SELECT AVG(TIMESTAMPDIFF(SECOND, c.last_customer_message_at, c.first_response_at))
+     FROM conversations c
+     INNER JOIN contacts ct ON ct.id = c.contact_id
+     WHERE c.company_id = ?
+       AND DATE(c.first_response_at) = CURDATE()
+       AND c.first_response_at IS NOT NULL
+       AND c.last_customer_message_at IS NOT NULL
+       AND c.first_response_at >= c.last_customer_message_at' . $visSql
 );
-$avgResp->execute([$companyId]);
+$avgResp->execute(array_merge([$companyId], $visParams));
 $avgRespSecs = (int)($avgResp->fetchColumn() ?: 0);
 
 // -------------------- 14-day message volume --------------------
 $vol = $db->prepare(
-    'SELECT DATE(created_at) AS d, COUNT(*) AS n
-     FROM messages
-     WHERE company_id = ?
-       AND created_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)
-     GROUP BY DATE(created_at)'
+    'SELECT DATE(m.created_at) AS d, COUNT(*) AS n
+     FROM messages m' . $msgVisJoin . '
+     WHERE m.company_id = ?
+       AND m.created_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)' . $visSql . '
+     GROUP BY DATE(m.created_at)'
 );
-$vol->execute([$companyId]);
+$vol->execute(array_merge([$companyId], $visParams));
 $volByDate = [];
 foreach ($vol->fetchAll() as $r) { $volByDate[(string)$r['d']] = (int)$r['n']; }
 
@@ -107,12 +128,13 @@ $byChannel = $db->prepare(
             COALESCE(ch.provider, "none")   AS provider,
             COUNT(c.id) AS n
      FROM conversations c
+     INNER JOIN contacts ct ON ct.id = c.contact_id
      LEFT JOIN channels ch ON ch.id = c.channel_id
-     WHERE c.company_id = ? AND c.status <> "closed"
+     WHERE c.company_id = ? AND c.status <> "closed"' . $visSql . '
      GROUP BY ch.id, ch.name, ch.provider
      ORDER BY n DESC'
 );
-$byChannel->execute([$companyId]);
+$byChannel->execute(array_merge([$companyId], $visParams));
 $byChannel = $byChannel->fetchAll();
 $channelTotal = 0;
 foreach ($byChannel as $c) $channelTotal += (int)$c['n'];
@@ -132,18 +154,23 @@ try {
     $broadcastsRunning = (int)$db->query("SELECT COUNT(*) FROM broadcasts WHERE company_id = $companyId AND status = 'running'")->fetchColumn();
 } catch (Throwable $e) { /* ok */ }
 
-$failedSends24h = (int)$db->query(
-    "SELECT COUNT(*) FROM messages
-     WHERE company_id = $companyId AND status = 'failed'
-       AND created_at >= NOW() - INTERVAL 24 HOUR"
-)->fetchColumn();
+$failedStmt = $db->prepare(
+    "SELECT COUNT(*) FROM messages m" . $msgVisJoin . "
+     WHERE m.company_id = ? AND m.status = 'failed'
+       AND m.created_at >= NOW() - INTERVAL 24 HOUR" . $visSql
+);
+$failedStmt->execute(array_merge([$companyId], $visParams));
+$failedSends24h = (int)$failedStmt->fetchColumn();
 
-$windowExpiringSoon = (int)$db->query(
-    "SELECT COUNT(*) FROM conversations
-     WHERE company_id = $companyId AND status <> 'closed'
-       AND service_window_expires_at IS NOT NULL
-       AND service_window_expires_at BETWEEN NOW() AND NOW() + INTERVAL 1 HOUR"
-)->fetchColumn();
+$windowStmt = $db->prepare(
+    "SELECT COUNT(*) FROM conversations c
+     INNER JOIN contacts ct ON ct.id = c.contact_id
+     WHERE c.company_id = ? AND c.status <> 'closed'
+       AND c.service_window_expires_at IS NOT NULL
+       AND c.service_window_expires_at BETWEEN NOW() AND NOW() + INTERVAL 1 HOUR" . $visSql
+);
+$windowStmt->execute(array_merge([$companyId], $visParams));
+$windowExpiringSoon = (int)$windowStmt->fetchColumn();
 
 // -------------------- Alerts (only shown when actionable) --------------------
 $alerts = [];
@@ -154,9 +181,11 @@ if ($windowExpiringSoon > 0) {
     $alerts[] = ['level' => 'warning', 'msg' => "$windowExpiringSoon conversation(s) with 24-hour reply window expiring within an hour.", 'href' => '/inbox/index.php?filter=all'];
 }
 if ($failedSends24h > 0) {
-    $alerts[] = ['level' => 'serious', 'msg' => "$failedSends24h failed message send(s) in the last 24 hours.", 'href' => '/admin/webhook_log.php'];
+    // Only platform admins can open the webhook log; everyone else gets
+    // the alert without a dead link.
+    $alerts[] = ['level' => 'serious', 'msg' => "$failedSends24h failed message send(s) in the last 24 hours.", 'href' => $canWebhookLog ? '/admin/webhook_log.php' : ''];
 }
-if ($flowsFailed > 0) {
+if ($flowsFailed > 0 && $canManageTools) {
     $alerts[] = ['level' => 'warning', 'msg' => "$flowsFailed flow instance(s) failed in the last 24 hours.", 'href' => '/admin/flows.php'];
 }
 if ((int)($stats['escalated'] ?? 0) > 0) {
@@ -172,10 +201,10 @@ $recent = $db->prepare(
      INNER JOIN contacts ct ON ct.id = c.contact_id
      LEFT  JOIN users     u  ON u.id = c.assigned_user_id
      LEFT  JOIN channels  ch ON ch.id = c.channel_id
-     WHERE c.company_id = ?
+     WHERE c.company_id = ?' . $visSql . '
      ORDER BY c.last_message_at DESC LIMIT 10'
 );
-$recent->execute([$companyId]);
+$recent->execute(array_merge([$companyId], $visParams));
 $recent = $recent->fetchAll();
 
 // -------------------- Helpers --------------------
@@ -197,7 +226,7 @@ layout_start($current_user, 'Dashboard', 'dashboard');
 // "channel silently stopped receiving messages" case at the top of
 // the boss's dashboard so gateway outages get spotted BEFORE the
 // operations team notices the drop in conversations.
-echo channels_stale_banner_html($companyId, 6);
+echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ?? '', ['super_admin', 'manager'], true));
 ?>
 
 <style>
@@ -388,13 +417,17 @@ echo channels_stale_banner_html($companyId, 6);
   <?php if ($alerts): ?>
     <div class="dash-alerts">
       <?php foreach ($alerts as $a): ?>
+        <?php if ($a['href'] !== ''): ?>
         <a class="dash-alert <?= e($a['level']) ?>" href="<?= e($a['href']) ?>">
+        <?php else: ?>
+        <div class="dash-alert <?= e($a['level']) ?>">
+        <?php endif; ?>
           <span style="font-size:18px;" aria-hidden="true">
             <?= $a['level'] === 'serious' ? '⛔' : '⚠️' ?>
           </span>
           <span style="flex:1;"><?= e($a['msg']) ?></span>
-          <span aria-hidden="true">→</span>
-        </a>
+          <?php if ($a['href'] !== ''): ?><span aria-hidden="true">→</span><?php endif; ?>
+        <?= $a['href'] !== '' ? '</a>' : '</div>' ?>
       <?php endforeach; ?>
     </div>
   <?php endif; ?>
@@ -437,6 +470,7 @@ echo channels_stale_banner_html($companyId, 6);
     <a class="dash-action" href="/inbox/new_chat.php">
       <span class="ico" aria-hidden="true">💬</span><span>Start a new chat</span>
     </a>
+    <?php if ($canManageTools): ?>
     <a class="dash-action" href="/admin/broadcasts.php">
       <span class="ico" aria-hidden="true">📣</span><span>New broadcast</span>
     </a>
@@ -446,6 +480,7 @@ echo channels_stale_banner_html($companyId, 6);
     <a class="dash-action" href="/admin/flows.php">
       <span class="ico" aria-hidden="true">🔀</span><span>Message flows</span>
     </a>
+    <?php endif; ?>
   </div>
 
   <!-- ============ Volume chart + Agent workload ============ -->
@@ -556,6 +591,7 @@ echo channels_stale_banner_html($companyId, 6);
     <div class="dash-card">
       <h3>Automation</h3>
       <div style="display:grid; gap: 10px;">
+        <?php if ($canManageTools): ?>
         <a class="dash-auto-row" href="/admin/flows.php">
           <div>
             <div class="title">Message flows</div>
@@ -573,15 +609,20 @@ echo channels_stale_banner_html($companyId, 6);
           </div>
           <div class="ico" aria-hidden="true">📣</div>
         </a>
+        <?php endif; ?>
+        <?php if ($canWebhookLog): ?>
         <a class="dash-auto-row" href="/admin/webhook_log.php">
+        <?php else: ?>
+        <div class="dash-auto-row">
+        <?php endif; ?>
           <div>
-            <div class="title">Webhook log</div>
+            <div class="title"><?= $canWebhookLog ? 'Webhook log' : 'Failed sends' ?></div>
             <div class="sub">
               <?= $failedSends24h ?> failed send(s) · last 24h
             </div>
           </div>
           <div class="ico" aria-hidden="true">📡</div>
-        </a>
+        <?= $canWebhookLog ? '</a>' : '</div>' ?>
       </div>
     </div>
   </div>

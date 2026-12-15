@@ -48,6 +48,7 @@ function contact_ensure_tagged(PDO $db, int $companyId, int $contactId, string $
     // Find or open the conversation the tag will attach to. Prefer the
     // contact's most recent conversation; if none exists (fresh
     // import), open a placeholder on the workspace's default channel.
+    // Created as "closed" so imports don't flood the active inbox.
     $s = $db->prepare(
         'SELECT id FROM conversations WHERE company_id = ? AND contact_id = ?
          ORDER BY id DESC LIMIT 1'
@@ -64,7 +65,7 @@ function contact_ensure_tagged(PDO $db, int $companyId, int $contactId, string $
             'INSERT INTO conversations
                 (company_id, channel_id, contact_id, status,
                  last_message_text, last_message_at, unread_count)
-             VALUES (?, ?, ?, "open", "(imported contact)", NOW(), 0)'
+             VALUES (?, ?, ?, "closed", "(imported contact)", NOW(), 0)'
         )->execute([$companyId, $chId, $contactId]);
         $convId = (int)$db->lastInsertId();
     }

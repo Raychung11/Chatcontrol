@@ -78,9 +78,15 @@ function pwr_request(string $email): void
     }
 
     // 4. Email the link (best-effort — mail() failure is silent to caller).
-    $base = defined('APP_BASE_URL') && APP_BASE_URL !== ''
-        ? rtrim((string)APP_BASE_URL, '/')
-        : ((!empty($_SERVER['HTTPS']) ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? ''));
+    // Never build the reset link from HTTP_HOST: a forged Host header
+    // would mail the victim a link (with a live token) to the attacker's
+    // domain. APP_BASE_URL defaults to the production host in
+    // config/db_config.php; if it's somehow blank, refuse to send.
+    $base = defined('APP_BASE_URL') ? rtrim((string)APP_BASE_URL, '/') : '';
+    if ($base === '') {
+        error_log('[AiServe pwr_request] APP_BASE_URL is empty - reset email not sent.');
+        return;
+    }
     $link    = $base . '/reset_password.php?token=' . urlencode($raw);
     $subject = 'Reset your ' . APP_NAME . ' password';
     $ipShow  = htmlspecialchars((string)client_ip());

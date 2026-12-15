@@ -53,6 +53,20 @@ if (!$src) {
     http_response_code(404);
     exit(json_encode(['ok' => false, 'error' => 'Source message not found in this workspace.']));
 }
+// Source conversation must be one this user can open.
+$srcConvStmt = $db->prepare(
+    'SELECT c.id, c.company_id, c.channel_id, c.contact_id, c.assigned_user_id, c.department_id,
+            ct.branch_id AS contact_branch_id
+     FROM conversations c
+     LEFT JOIN contacts ct ON ct.id = c.contact_id
+     WHERE c.id = ? AND c.company_id = ? LIMIT 1'
+);
+$srcConvStmt->execute([(int)$src['conversation_id'], $companyId]);
+$srcConv = $srcConvStmt->fetch();
+if (!$srcConv || !user_can_view_conversation($user, $srcConv)) {
+    http_response_code(403);
+    exit(json_encode(['ok' => false, 'error' => 'You do not have access to the source conversation.']));
+}
 $text        = trim((string)$src['message_text']);
 $msgType     = (string)($src['message_type'] ?? 'text');
 $mediaLocal  = (string)($src['media_local_path'] ?? '');
@@ -71,7 +85,8 @@ if (!$hasMedia && $text === '') {
 // Load target conversation + its channel + contact wa_id.
 $tgtStmt = $db->prepare(
     'SELECT c.id, c.channel_id, c.contact_id, c.company_id, c.status,
-            ct.wa_id
+            c.assigned_user_id, c.department_id,
+            ct.wa_id, ct.branch_id AS contact_branch_id
      FROM conversations c
      INNER JOIN contacts ct ON ct.id = c.contact_id
      WHERE c.id = ? AND c.company_id = ? LIMIT 1'
@@ -81,6 +96,10 @@ $tgt = $tgtStmt->fetch();
 if (!$tgt) {
     http_response_code(404);
     exit(json_encode(['ok' => false, 'error' => 'Target conversation not found in this workspace.']));
+}
+if (!user_can_view_conversation($user, $tgt)) {
+    http_response_code(403);
+    exit(json_encode(['ok' => false, 'error' => 'You do not have access to the target conversation.']));
 }
 if ($tgt['status'] === 'closed') {
     exit(json_encode(['ok' => false, 'error' => 'Target conversation is closed — reopen it first.']));
@@ -107,7 +126,7 @@ try {
                     'error' => 'Media upload to Meta failed: ' . (string)($up['error'] ?? 'unknown'),
                 ]));
             }
-            $mediaRef = (string)$up['media_id'];
+            $mediaRef = (string)($up['media_ref'] ?? '');
         }
         $result = provider_send_media(
             $channel,

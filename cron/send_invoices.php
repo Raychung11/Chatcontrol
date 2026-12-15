@@ -26,9 +26,9 @@ if (!ctype_digit((string)$since)) $since = '0';
 $since     = (int)$since;
 
 $rows = $db->prepare(
-    "SELECT id, company_id, message, created_at
+    "SELECT id, company_id, description AS message, created_at
      FROM activity_logs
-     WHERE id > ? AND action = 'broadcast_plan_selfserve_change'
+     WHERE id > ? AND action_type = 'broadcast_plan_selfserve_change'
      ORDER BY id ASC
      LIMIT 200"
 );

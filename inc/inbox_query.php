@@ -10,6 +10,50 @@ require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/auth.php';
 
 /**
+ * Role / channel / branch visibility conditions used by the inbox list.
+ * Expects the query to alias conversations as `c` and contacts as `ct`
+ * (aliases overridable). Returns [array $whereClauses, array $params].
+ * Shared so counts, the dashboard and the forward picker apply exactly
+ * the same rules as the inbox list.
+ */
+function inbox_visibility_where(array $user, string $c = 'c', string $ct = 'ct'): array
+{
+    $where  = [];
+    $params = [];
+    if (($user['role'] ?? 'agent') === 'agent') {
+        $where[]  = '(' . $c . '.assigned_user_id = ?
+                       OR (' . $c . '.assigned_user_id IS NULL
+                           AND (' . $c . '.department_id IS NULL OR ' . $c . '.department_id = ?)))';
+        $params[] = (int)$user['id'];
+        $params[] = (int)($user['department_id'] ?? 0);
+    }
+
+    // Phase 26: per-agent channel access. If this user is restricted to a
+    // subset of channels, the inbox query returns only conversations on
+    // those channels. Null (managers, super admins, or unrestricted
+    // agents) skips this clause entirely.
+    $allowedChannels = user_visible_channel_ids($user);
+    if ($allowedChannels !== null) {
+        $placeholders = implode(',', array_fill(0, count($allowedChannels), '?'));
+        $where[] = $c . '.channel_id IN (' . $placeholders . ')';
+        foreach ($allowedChannels as $cid) $params[] = $cid;
+    }
+
+    // Phase 30: per-user branch access. Managers or agents with entries
+    // in user_branches only see conversations whose contact belongs to
+    // one of those branches. Super admins bypass. The JOIN below uses
+    // ct.branch_id which is already loaded via the contacts join later.
+    $allowedBranches = user_visible_branch_ids($user);
+    if ($allowedBranches !== null) {
+        $placeholders = implode(',', array_fill(0, count($allowedBranches), '?'));
+        $where[] = $ct . '.branch_id IN (' . $placeholders . ')';
+        foreach ($allowedBranches as $bid) $params[] = $bid;
+    }
+
+    return [$where, $params];
+}
+
+/**
  * @return array{
  *   conversations: array<int,array>,
  *   tags_by_conv: array<int,array>,
@@ -69,35 +113,11 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
             break;
     }
 
-    if ($role === 'agent') {
-        $where[]  = '(c.assigned_user_id = ?
-                       OR (c.assigned_user_id IS NULL
-                           AND (c.department_id IS NULL OR c.department_id = ?)))';
-        $params[] = (int)$user['id'];
-        $params[] = (int)($user['department_id'] ?? 0);
-    }
-
-    // Phase 26: per-agent channel access. If this user is restricted to a
-    // subset of channels, the inbox query returns only conversations on
-    // those channels. Null (managers, super admins, or unrestricted
-    // agents) skips this clause entirely.
-    $allowedChannels = user_visible_channel_ids($user);
-    if ($allowedChannels !== null) {
-        $placeholders = implode(',', array_fill(0, count($allowedChannels), '?'));
-        $where[] = 'c.channel_id IN (' . $placeholders . ')';
-        foreach ($allowedChannels as $cid) $params[] = $cid;
-    }
-
-    // Phase 30: per-user branch access. Managers or agents with entries
-    // in user_branches only see conversations whose contact belongs to
-    // one of those branches. Super admins bypass. The JOIN below uses
-    // ct.branch_id which is already loaded via the contacts join later.
-    $allowedBranches = user_visible_branch_ids($user);
-    if ($allowedBranches !== null) {
-        $placeholders = implode(',', array_fill(0, count($allowedBranches), '?'));
-        $where[] = 'ct.branch_id IN (' . $placeholders . ')';
-        foreach ($allowedBranches as $bid) $params[] = $bid;
-    }
+    // Role / channel / branch visibility (shared with counts, dashboard,
+    // forward targets) - see inbox_visibility_where() below.
+    [$visWhere, $visParams] = inbox_visibility_where($user);
+    foreach ($visWhere as $w) $where[] = $w;
+    foreach ($visParams as $p) $params[] = $p;
 
     if ($deptFilter > 0) {
         $where[]  = 'c.department_id = ?';
@@ -163,24 +183,33 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
         }
     }
 
+    // Tab counts use the same role / channel / branch visibility as the
+    // list so a restricted user never sees totals for chats they can't open.
+    // all_total counts every visible row (the All tab lists closed too).
+    [$cntWhere, $cntParams] = inbox_visibility_where($user);
+    array_unshift($cntWhere, 'c.company_id = ?');
+    array_unshift($cntParams, $companyId);
     $cstmt = $db->prepare(
         'SELECT
-           SUM(status <> "closed")                              AS open_total,
-           SUM(assigned_user_id IS NULL AND status <> "closed") AS unassigned,
-           SUM(assigned_user_id = ? AND status <> "closed")     AS mine,
-           SUM(status = "open")                                 AS s_open,
-           SUM(status = "pending")                              AS s_pending,
-           SUM(status = "closed")                               AS s_closed,
-           SUM(status = "escalated")                            AS s_escalated,
-           SUM(last_customer_message_at IS NOT NULL
-               AND (last_message_at IS NULL OR last_message_at <= last_customer_message_at)
-               AND status <> "closed")                          AS awaiting,
-           SUM(NOT (last_customer_message_at IS NOT NULL
-                    AND (last_message_at IS NULL OR last_message_at <= last_customer_message_at))
-               AND status <> "closed")                          AS replied
-         FROM conversations WHERE company_id = ?'
+           COUNT(*)                                                 AS all_total,
+           SUM(c.status <> "closed")                                AS open_total,
+           SUM(c.assigned_user_id IS NULL AND c.status <> "closed") AS unassigned,
+           SUM(c.assigned_user_id = ? AND c.status <> "closed")     AS mine,
+           SUM(c.status = "open")                                   AS s_open,
+           SUM(c.status = "pending")                                AS s_pending,
+           SUM(c.status = "closed")                                 AS s_closed,
+           SUM(c.status = "escalated")                              AS s_escalated,
+           SUM(c.last_customer_message_at IS NOT NULL
+               AND (c.last_message_at IS NULL OR c.last_message_at <= c.last_customer_message_at)
+               AND c.status <> "closed")                            AS awaiting,
+           SUM(NOT (c.last_customer_message_at IS NOT NULL
+                    AND (c.last_message_at IS NULL OR c.last_message_at <= c.last_customer_message_at))
+               AND c.status <> "closed")                            AS replied
+         FROM conversations c
+         INNER JOIN contacts ct ON ct.id = c.contact_id
+         WHERE ' . implode(' AND ', $cntWhere)
     );
-    $cstmt->execute([(int)$user['id'], $companyId]);
+    $cstmt->execute(array_merge([(int)$user['id']], $cntParams));
     $counts = $cstmt->fetch() ?: [];
 
     return [

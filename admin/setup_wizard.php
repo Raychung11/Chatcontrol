@@ -11,8 +11,13 @@ $applied = ['templates' => 0, 'auto_replies' => 0];
 if (is_post() && ($_POST['action'] ?? '') === 'apply') {
     csrf_check();
     $pack = json_decode((string)($_POST['pack'] ?? ''), true);
+    // A double-click / resubmit of the same pack must not insert it twice
+    // (auto_replies has no unique key). Requests share the session lock.
+    $packHash = hash('sha256', (string)($_POST['pack'] ?? ''));
     if (!is_array($pack)) {
         $err = 'Invalid pack payload.';
+    } elseif (($_SESSION['setup_wizard_applied_hash'] ?? '') === $packHash) {
+        redirect('/admin/setup_wizard.php?done=1&dup=1');
     } else {
         $db->beginTransaction();
         try {
@@ -53,6 +58,7 @@ if (is_post() && ($_POST['action'] ?? '') === 'apply') {
                 $applied['auto_replies']++;
             }
             $db->commit();
+            $_SESSION['setup_wizard_applied_hash'] = $packHash;
             log_activity($companyId, (int)$current_user['id'], 'setup_wizard_applied', 'company', $companyId,
                 'templates=' . $applied['templates'] . ' auto_replies=' . $applied['auto_replies']);
             redirect('/admin/setup_wizard.php?done=1&t=' . $applied['templates'] . '&r=' . $applied['auto_replies']);
@@ -88,8 +94,12 @@ layout_start($current_user, 'Quick setup wizard', 'setup_wizard');
   <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
   <?php if ($done): ?>
     <div class="alert alert-success">
+      <?php if (isset($_GET['dup'])): ?>
+      This starter pack was already applied — nothing was added twice.
+      <?php else: ?>
       Added <strong><?= (int)$doneT ?></strong> template<?= $doneT === 1 ? '' : 's' ?>
       and <strong><?= (int)$doneR ?></strong> auto-reply rule<?= $doneR === 1 ? '' : 's' ?>.
+      <?php endif; ?>
       <br>Next steps:
       <ul style="margin: 8px 0 0 20px;">
         <li>Go to <a href="/admin/templates.php">Templates</a>, review each draft, edit if needed, then submit to Meta for approval.</li>
@@ -135,7 +145,8 @@ layout_start($current_user, 'Quick setup wizard', 'setup_wizard');
       <h2>Preview</h2>
       <div style="display:flex;gap:8px;">
         <button type="button" class="btn" id="wiz-regen-btn">Re-generate</button>
-        <form method="post" style="display:inline;" id="wiz-apply-form">
+        <form method="post" style="display:inline;" id="wiz-apply-form"
+              onsubmit="var b=this.querySelector('button[type=submit]'); if (b) { b.disabled = true; b.textContent = 'Applying…'; }">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="apply">
           <input type="hidden" name="pack" id="wiz-pack-hidden">

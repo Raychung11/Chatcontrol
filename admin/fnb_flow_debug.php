@@ -54,8 +54,22 @@ if (is_post()) {
             );
             $qi->execute([$instId, $companyId]);
             $inst = $qi->fetch();
+            // Don't double-create: if this conversation already got an
+            // order since the flow instance started, the retry is moot.
+            $existing = false;
+            if ($inst) {
+                $eo = $db->prepare(
+                    'SELECT order_number FROM fnb_orders
+                     WHERE company_id = ? AND conversation_id = ? AND created_at >= ?
+                     ORDER BY id DESC LIMIT 1'
+                );
+                $eo->execute([$companyId, (int)$inst['conversation_id'], (string)$inst['created_at']]);
+                $existing = $eo->fetchColumn();
+            }
             if (!$inst) {
                 $retryErr = 'Instance not found or belongs to a different workspace.';
+            } elseif ($existing !== false) {
+                $retryErr = 'Skipped: this conversation already has order ' . $existing . ' from this flow run.';
             } else {
                 $st = json_decode((string)($inst['state'] ?? ''), true) ?: [];
                 $res = fnb_create_order_from_flow_state(
@@ -82,6 +96,14 @@ if (is_post()) {
             }
         }
     }
+    // Post/Redirect/Get so a browser refresh can't re-submit the retry.
+    $_SESSION['fnb_flow_debug_flash'] = ['msg' => $retryMsg, 'err' => $retryErr];
+    redirect('/admin/fnb_flow_debug.php' . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : ''));
+}
+if (!empty($_SESSION['fnb_flow_debug_flash'])) {
+    $retryMsg = (string)($_SESSION['fnb_flow_debug_flash']['msg'] ?? '');
+    $retryErr = (string)($_SESSION['fnb_flow_debug_flash']['err'] ?? '');
+    unset($_SESSION['fnb_flow_debug_flash']);
 }
 
 // ---------------- Load flows that contain fnb_create_order ----------------
@@ -323,7 +345,7 @@ layout_start($current_user, 'F&B chat-order debug', 'fnb_flow_debug');
       Debug only shows instances on flows that contain an <code>fnb_create_order</code> node.
       If you already have a flow, open it and confirm at least one node has type "Create F&amp;B order".
       If you haven't built one yet, seed the branch-router template from
-      <a href="/admin/flow_templates.php">Flow templates</a>.
+      <a href="/admin/flows.php">Message flows</a>.
     </p>
   </div>
 <?php elseif (!$rows): ?>

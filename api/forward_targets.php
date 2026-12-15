@@ -14,6 +14,7 @@
  */
 
 require_once __DIR__ . '/../inc/auth.php';
+require_once __DIR__ . '/../inc/inbox_query.php';   // inbox_visibility_where()
 
 $user = require_login();
 header('Content-Type: application/json');
@@ -24,6 +25,10 @@ $companyId = (int)$user['company_id'];
 
 $where  = ['c.company_id = ?', 'c.status = "open"'];
 $params = [$companyId];
+// Same role / channel / branch visibility as the inbox list.
+[$visWhere, $visParams] = inbox_visibility_where($user);
+foreach ($visWhere as $w) $where[] = $w;
+foreach ($visParams as $p) $params[] = $p;
 if ($q !== '') {
     $where[] = '(ct.display_name LIKE ? OR ct.profile_name LIKE ? OR ct.wa_id LIKE ? OR ct.phone LIKE ?)';
     $like = '%' . $q . '%';

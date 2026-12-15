@@ -34,6 +34,16 @@ $saved = [
 
 if (is_post()) {
     csrf_check();
+    // One-time form token: a double-click / resubmit of the same form must
+    // not create a second broadcast. Requests share the session lock, so the
+    // second one sees the token already consumed.
+    $formTok = (string)($_POST['form_token'] ?? '');
+    if ($formTok !== '' && isset($_SESSION['bcast_form_done'][$formTok])) {
+        redirect('/admin/broadcast_view.php?id=' . (int)$_SESSION['bcast_form_done'][$formTok]);
+    }
+    if ($formTok === '' || !isset($_SESSION['bcast_form_tokens'][$formTok])) {
+        $err = 'This form was already submitted or has expired. Please review it and save again.';
+    }
     $saved['name']         = trim((string)($_POST['name']         ?? ''));
     $saved['channel_id']   = (int)($_POST['channel_id'] ?? 0);
     $saved['message_text'] = trim((string)($_POST['message_text'] ?? ''));
@@ -310,6 +320,8 @@ if (is_post()) {
             }
 
             $db->commit();
+            unset($_SESSION['bcast_form_tokens'][$formTok]);
+            $_SESSION['bcast_form_done'][$formTok] = $bid;
             log_activity($companyId, (int)$current_user['id'], 'broadcast_created',
                 'broadcast', $bid,
                 'recipients=' . count($waIds)
@@ -333,6 +345,12 @@ if (is_post()) {
         }
     }
 }
+
+// Fresh one-time token for this render (a few kept so multiple tabs work).
+$formToken = bin2hex(random_bytes(16));
+$_SESSION['bcast_form_tokens'] = array_slice((array)($_SESSION['bcast_form_tokens'] ?? []), -9, null, true);
+$_SESSION['bcast_form_tokens'][$formToken] = time();
+$_SESSION['bcast_form_done']   = array_slice((array)($_SESSION['bcast_form_done'] ?? []), -10, null, true);
 
 $quota = broadcast_quota_for_workspace($companyId);
 if (!$quota['unlimited']) {
@@ -386,8 +404,10 @@ layout_start($current_user, 'New broadcast', 'broadcasts');
 <div class="card">
   <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
 
-  <form method="post" class="form-grid" enctype="multipart/form-data">
+  <form method="post" class="form-grid" enctype="multipart/form-data"
+        onsubmit="var b=this.querySelector('[data-bcast-submit]'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }">
     <?= csrf_field() ?>
+    <input type="hidden" name="form_token" value="<?= e($formToken) ?>">
 
     <h2>Message</h2>
     <label>Internal name <small class="muted">(for your reference)</small>
@@ -495,7 +515,7 @@ layout_start($current_user, 'New broadcast', 'broadcasts');
       24-hour window.
     </div>
 
-    <button class="btn btn-primary" type="submit">Save broadcast</button>
+    <button class="btn btn-primary" type="submit" data-bcast-submit>Save broadcast</button>
     <a class="btn" href="/admin/broadcasts.php">Cancel</a>
   </form>
 </div>

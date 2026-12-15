@@ -87,7 +87,9 @@ layout_start($current_user, '🩺 Channels health', 'channels_health');
       When was each channel last active? Use this to spot a WhatsApp gateway that silently stopped delivering.
     </div>
   </div>
+  <?php if ($current_user['role'] === 'super_admin'): /* channels.php is super_admin only */ ?>
   <a class="btn btn-sm" href="/admin/channels.php">← Manage channels</a>
+  <?php endif; ?>
 </div>
 
 <?php
@@ -120,7 +122,7 @@ if ($staleNow):
     <tbody>
       <?php if (!$channels): ?>
         <tr><td colspan="8" class="muted" style="text-align:center; padding:24px;">
-          No channels yet. <a href="/admin/channels.php">Set one up →</a>
+          No channels yet.<?php if ($current_user['role'] === 'super_admin'): ?> <a href="/admin/channels.php">Set one up →</a><?php endif; ?>
         </td></tr>
       <?php endif; ?>
 
@@ -227,7 +229,9 @@ if ($staleNow):
             <?php endif; ?>
           </td>
           <td style="text-align:right;">
-            <a class="btn btn-sm" href="/admin/channel_edit.php?id=<?= (int)$c['id'] ?>">Edit</a>
+            <?php if ($current_user['role'] === 'super_admin'): ?>
+              <a class="btn btn-sm" href="/admin/channel_edit.php?id=<?= (int)$c['id'] ?>">Edit</a>
+            <?php endif; ?>
             <?php if ($c['provider'] === 'evolution'): ?>
               <a class="btn btn-sm" href="/admin/evolution_connect.php">Pair</a>
             <?php endif; ?>

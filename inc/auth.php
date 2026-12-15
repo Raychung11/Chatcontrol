@@ -149,8 +149,27 @@ function require_role(array $roles): array
 {
     $u = require_login();
     if (!in_array($u['role'], $roles, true)) {
+        $reason = 'Your role (' . $u['role'] . ') does not have access to this page.';
         http_response_code(403);
-        exit('Forbidden: insufficient role.');
+        // API callers / fetch() requests get JSON; browsers get a small
+        // standalone page. Deliberately not using layout.php here (it
+        // calls require_login/require_role itself -> recursion risk).
+        $path   = (string)strtok((string)($_SERVER['REQUEST_URI'] ?? '/'), '?');
+        $accept = (string)($_SERVER['HTTP_ACCEPT'] ?? '');
+        if (str_starts_with($path, '/api/') || stripos($accept, 'application/json') !== false) {
+            header('Content-Type: application/json; charset=utf-8');
+            exit(json_encode(['ok' => false, 'error' => 'Forbidden: ' . $reason]));
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        $r = htmlspecialchars($reason, ENT_QUOTES, 'UTF-8');
+        exit('<!doctype html><html><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<title>Access denied</title></head>'
+            . '<body style="font-family:system-ui,sans-serif;max-width:480px;margin:80px auto;padding:0 20px;color:#222">'
+            . '<h1 style="font-size:22px">Access denied</h1>'
+            . '<p>' . $r . ' Ask your workspace owner if you need access.</p>'
+            . '<p><a href="/dashboard.php">&larr; Back to dashboard</a></p>'
+            . '</body></html>');
     }
     return $u;
 }
@@ -336,8 +355,10 @@ function post_login_landing(?string $next = null): string
     // Honor a valid explicit next-URL, but only if it's not the
     // stale "/dashboard.php" placeholder that /login.php seeds by
     // default (that placeholder should NOT beat mobile routing).
+    // Must be "/" followed by something other than "/" or "\" and no
+    // backslash anywhere — browsers treat "/\evil.com" as "//evil.com".
     if (is_string($next) && $next !== '' && $next !== '/dashboard.php'
-        && str_starts_with($next, '/') && !str_starts_with($next, '//')) {
+        && preg_match('#^/(?![/\\\\])#', $next) && strpos($next, '\\') === false) {
         return $next;
     }
     $ua = strtolower((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));

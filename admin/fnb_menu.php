@@ -194,13 +194,17 @@ layout_start($current_user, 'F&B · Menu', 'fnb_menu');
   <!-- Import + template + demo-seed shortcuts. Sits above categories so
        operators setting up a new workspace hit them first. -->
   <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom: 12px;">
+    <?php if ($current_user['role'] === 'super_admin'): /* import + seed pages are super_admin only */ ?>
     <a class="btn btn-sm btn-primary" href="/admin/fnb_menu_import.php"
        title="Bulk-import your menu from CSV or XLSX">📄 Import menu</a>
+    <?php endif; ?>
     <a class="btn btn-sm" href="/assets/templates/fnb_menu_import_template.xlsx"
        download="fnb_menu_import_template.xlsx"
        title="Download the menu import template — 10 sample items + format guide">📥 Template</a>
+    <?php if ($current_user['role'] === 'super_admin'): ?>
     <a class="btn btn-sm" href="/admin/fnb_demo_seed.php"
        title="One-click Malaysian demo menu + sample orders">🍜 Seed demo data</a>
+    <?php endif; ?>
   </div>
 
   <!-- ============ Categories ============ -->

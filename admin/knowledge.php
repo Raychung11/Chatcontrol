@@ -10,6 +10,15 @@ $db           = aiserve_db();
 $msg = '';
 $err = '';
 
+// Flash after a redirect from another page (e.g. the persona wizard).
+// Only known keys are shown so the URL can't inject arbitrary text.
+$flashMap = [
+    'persona_saved' => '✅ Persona saved — takes effect on the next AI reply.',
+];
+if (!is_post() && isset($flashMap[(string)($_GET['flash'] ?? '')])) {
+    $msg = $flashMap[(string)$_GET['flash']];
+}
+
 if (is_post()) {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
@@ -105,6 +114,7 @@ if (is_post()) {
         // Model tier picker. Anthropic's family + specific model IDs
         // change over time — validate against the tier keys and map
         // to canonical ids so operators pick "quality" not "SKU".
+        // Keep these ids identical to the model list in admin/ai_settings.php.
         $tier = (string)($_POST['model_tier'] ?? '');
         $map = [
             'haiku'  => 'claude-haiku-4-5',    // fastest + cheapest

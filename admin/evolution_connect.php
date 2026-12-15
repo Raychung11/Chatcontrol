@@ -90,6 +90,13 @@ if (is_post() && !empty($_POST['action'])) {
     header('Content-Type: application/json; charset=utf-8');
 
     $action = (string)$_POST['action'];
+    // Managers may view status and pair; ending / wiping the WhatsApp
+    // session is workspace-owner only.
+    if (in_array($action, ['logout', 'reset', 'delete'], true) && $current_user['role'] !== 'super_admin') {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Only the workspace owner (super admin) can log out, reset or delete the WhatsApp session.']);
+        exit;
+    }
     $chId   = (int)($_POST['channel_id'] ?? 0);
     $ch     = evo_channel($db, $chId, $companyId);
     if (!$ch) {
@@ -458,8 +465,8 @@ layout_start($current_user, '📱 Pair WhatsApp', 'evolution_connect');
         <button type="button" id="ec-create" class="primary">2. Create instance + webhook</button>
         <button type="button" id="ec-qr" class="primary">3. Show QR to pair</button>
         <button type="button" id="ec-webhook">Re-register webhook</button>
-        <button type="button" id="ec-reset"  class="danger">🔄 Reset &amp; re-pair</button>
-        <button type="button" id="ec-logout" class="danger">Log out (end session)</button>
+        <button type="button" id="ec-reset"  class="danger"<?= $current_user['role'] !== 'super_admin' ? ' style="display:none"' : '' ?>>🔄 Reset &amp; re-pair</button>
+        <button type="button" id="ec-logout" class="danger"<?= $current_user['role'] !== 'super_admin' ? ' style="display:none"' : '' ?>>Log out (end session)</button>
       </div>
 
       <!-- Advanced ops — collapsed by default so a normal pair doesn't
@@ -473,7 +480,7 @@ layout_start($current_user, '📱 Pair WhatsApp', 'evolution_connect');
         <div class="ec-actions" style="margin-top:10px;">
           <button type="button" id="ec-refresh-state">📡 Refresh state now</button>
           <button type="button" id="ec-restart">🔁 Restart instance</button>
-          <button type="button" id="ec-delete" class="danger">🗑 Delete from the bridge</button>
+          <button type="button" id="ec-delete" class="danger"<?= $current_user['role'] !== 'super_admin' ? ' style="display:none"' : '' ?>>🗑 Delete from the bridge</button>
         </div>
         <p class="ec-hint" style="margin-top:6px;">
           <strong>Refresh state</strong> re-probes the bridge and updates the dot without

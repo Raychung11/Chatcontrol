@@ -67,7 +67,7 @@ if (is_post()) {
                ->execute([$persona, $companyId]);
             log_activity($companyId, (int)$current_user['id'], 'ai_persona_updated_wizard',
                 'company', $companyId);
-            redirect('/admin/knowledge.php?flash=' . rawurlencode('✅ Persona saved — takes effect on the next AI reply.'));
+            redirect('/admin/knowledge.php?flash=persona_saved');
         }
     }
 }
@@ -122,7 +122,11 @@ layout_start($current_user, 'AI persona wizard', 'ai_persona_wizard');
     <?php if (!$aiOn): ?>
         <div class="alert alert-error">
             AI isn't enabled or an API key is missing. Configure in
+            <?php if (($current_user['role'] ?? '') === 'super_admin'): ?>
             <a href="/admin/ai_settings.php">Admin → AI Settings</a> first.
+            <?php else: ?>
+            Admin → AI Settings first (ask your workspace owner).
+            <?php endif; ?>
         </div>
     <?php endif; ?>
     <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>

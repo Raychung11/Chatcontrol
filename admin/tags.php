@@ -28,10 +28,16 @@ if (is_post()) {
                 : 'Could not create tag.';
         }
     } elseif ($action === 'rename' && $tagId > 0 && $name !== '') {
-        $db->prepare('UPDATE conversation_tags SET name = ?, color = ? WHERE id = ? AND company_id = ?')
-           ->execute([$name, $color, $tagId, $companyId]);
-        log_activity($companyId, (int)$current_user['id'], 'tag_updated', 'tag', $tagId, $name);
-        $msg = 'Tag updated.';
+        try {
+            $db->prepare('UPDATE conversation_tags SET name = ?, color = ? WHERE id = ? AND company_id = ?')
+               ->execute([$name, $color, $tagId, $companyId]);
+            log_activity($companyId, (int)$current_user['id'], 'tag_updated', 'tag', $tagId, $name);
+            $msg = 'Tag updated.';
+        } catch (PDOException $e) {
+            $err = ((int)($e->errorInfo[1] ?? 0) === 1062 || $e->getCode() === '23000')
+                ? 'A tag with that name already exists.'
+                : 'Could not update tag.';
+        }
     } elseif ($action === 'delete' && $tagId > 0) {
         $db->prepare('DELETE FROM conversation_tags WHERE id = ? AND company_id = ?')
            ->execute([$tagId, $companyId]);

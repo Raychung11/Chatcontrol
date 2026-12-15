@@ -37,7 +37,7 @@ if ($companyId <= 0) {
     http_response_code(400);
     exit('Missing company_id.');
 }
-if ($companyId === (int)$user['company_id']) {
+if ($action === 'archive' && $companyId === (int)$user['company_id']) {
     http_response_code(400);
     exit('You cannot archive your own workspace.');
 }

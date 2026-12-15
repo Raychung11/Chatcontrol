@@ -80,6 +80,38 @@ if (is_post()) {
             }
         }
     }
+    // Lock-out guards: nobody demotes/deactivates themselves, and the
+    // workspace always keeps at least one active super_admin.
+    if ($err === '' && $user && ($role !== 'super_admin' || $status !== 'active')
+        && $user['role'] === 'super_admin' && $user['status'] === 'active') {
+        if ((int)$user['id'] === (int)$current_user['id']) {
+            $err = 'You cannot demote or deactivate your own account.';
+        } else {
+            $sa = $db->prepare(
+                'SELECT COUNT(*) FROM users
+                 WHERE company_id = ? AND role = "super_admin" AND status = "active" AND id <> ?'
+            );
+            $sa->execute([$companyId, (int)$user['id']]);
+            if ((int)$sa->fetchColumn() === 0) {
+                $err = 'This is the last active super admin - promote someone else first.';
+            }
+        }
+    }
+    // Department / home branch must belong to this workspace.
+    if ($err === '' && $deptId !== null) {
+        $chk = $db->prepare('SELECT 1 FROM departments WHERE id = ? AND company_id = ? LIMIT 1');
+        $chk->execute([$deptId, $companyId]);
+        if (!$chk->fetchColumn()) $err = 'Invalid department.';
+    }
+    if ($err === '' && $primaryBranchId !== null) {
+        try {
+            $chk = $db->prepare('SELECT 1 FROM branches WHERE id = ? AND company_id = ? LIMIT 1');
+            $chk->execute([$primaryBranchId, $companyId]);
+            if (!$chk->fetchColumn()) $err = 'Invalid branch.';
+        } catch (PDOException $e) {
+            $err = 'Invalid branch.';
+        }
+    }
     if ($err === '') {
         try {
             if ($user) {

@@ -115,6 +115,11 @@ if (!$result['ok']) {
     json_response($result, 502);
 }
 
+// Billing: log this AI call against the workspace.
+require_once __DIR__ . '/../inc/ai_billing.php';
+ai_log_usage($companyId, null, 'topics',
+    $result['usage'] ?? null, $result['model'] ?? null);
+
 // Cache the result.
 $db->prepare(
     'INSERT INTO topic_analyses

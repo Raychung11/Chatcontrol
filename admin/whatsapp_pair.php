@@ -76,12 +76,14 @@ layout_start($current_user, 'Pair WhatsApp', 'whatsapp_pair');
   <?php if ($__provSlug !== 'evolution'): ?>
     <div class="alert alert-info">
       Provider is currently set to <strong><?= e($__provLabel) ?></strong>.
-      Switch to <strong><?= e(bridge_brand()) ?></strong> in <a href="/admin/settings.php">Settings</a> first.
+      Provider settings now live on each channel: add or edit a <strong><?= e(bridge_brand()) ?></strong> channel in
+      <a href="/admin/channels.php">Channels</a>, then pair it from <a href="/admin/evolution_connect.php">Connect WhatsApp</a>.
     </div>
   <?php elseif (!$configured): ?>
     <div class="alert alert-error">
       Base URL, API key, and instance name must be set before pairing.
-      Configure them in <a href="/admin/settings.php">Settings</a>.
+      Configure them on the channel in <a href="/admin/channels.php">Channels</a>, or pair from
+      <a href="/admin/evolution_connect.php">Connect WhatsApp</a>.
     </div>
   <?php else: ?>
     <p class="muted">

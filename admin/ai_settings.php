@@ -259,12 +259,21 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
     <h3>Model</h3>
     <label>Model
       <select name="ai_model">
-        <?php foreach ([
-            'claude-haiku-4-5'        => 'Claude Haiku 4.5 — fastest, cheapest (recommended)',
-            'claude-sonnet-4-6'       => 'Claude Sonnet 4.6 — balanced quality',
-            'claude-opus-4-8'         => 'Claude Opus 4.8 — highest quality, slowest',
-        ] as $id => $label):
-          $current = $company['ai_model'] ?? AI_DEFAULT_MODEL;
+        <?php
+          // Keep these ids identical to the tier map in admin/knowledge.php
+          // (save_model / save_feature_models) so saving here never silently
+          // swaps a model picked there.
+          $modelOptions = [
+            'claude-haiku-4-5' => 'Claude Haiku 4.5 — fastest, cheapest (recommended)',
+            'claude-sonnet-5'  => 'Claude Sonnet 5 — balanced quality',
+            'claude-opus-5'    => 'Claude Opus 5 — highest quality, slowest',
+          ];
+          $current = (string)($company['ai_model'] ?? AI_DEFAULT_MODEL) ?: AI_DEFAULT_MODEL;
+          // Always keep the stored model selectable, even if it's not in the list.
+          if (!isset($modelOptions[$current])) {
+              $modelOptions = [$current => $current . ' (current)'] + $modelOptions;
+          }
+          foreach ($modelOptions as $id => $label):
         ?>
           <option value="<?= e($id) ?>" <?= $current === $id ? 'selected' : '' ?>><?= e($label) ?></option>
         <?php endforeach; ?>

@@ -28,6 +28,14 @@ if (is_post()) {
     $action = (string)($_POST['action'] ?? '');
     $chId   = (int)($_POST['channel_id'] ?? 0);
 
+    // A posted branch_id must belong to this workspace.
+    $postedBranchId = (int)($_POST['branch_id'] ?? 0);
+    if (in_array($action, ['create', 'update'], true) && $postedBranchId > 0) {
+        $bc = $db->prepare('SELECT 1 FROM branches WHERE id = ? AND company_id = ? LIMIT 1');
+        $bc->execute([$postedBranchId, $companyId]);
+        if (!$bc->fetchColumn()) { $err = 'Branch not found.'; $action = ''; }
+    }
+
     if ($action === 'create') {
         $name     = trim((string)($_POST['name']     ?? ''));
         $title    = trim((string)($_POST['title']    ?? ''));

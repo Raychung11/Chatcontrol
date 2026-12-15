@@ -78,6 +78,13 @@ if (!hash_equals($expectedState, $returnedState)) {
     redirect('/admin/channels.php?error=' . rawurlencode('OAuth state mismatch. Try again.'));
 }
 
+// The Page attaches to the workspace pinned at start. If the operator
+// started/stopped impersonating in between, the effective workspace no
+// longer matches - refuse rather than attach it to the wrong one.
+if ($companyId !== (int)$user['company_id']) {
+    redirect('/admin/channels.php?error=' . rawurlencode('Workspace changed during the connect flow. Start again from the workspace you want to connect.'));
+}
+
 $code = (string)($_GET['code'] ?? '');
 if ($code === '') {
     redirect('/admin/channels.php?error=' . rawurlencode('Missing authorization code.'));

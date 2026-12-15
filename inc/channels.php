@@ -166,7 +166,7 @@ function channels_stale_ingestion(int $companyId, int $staleHours = 6): array
  * call and stay consistent. Uses only inline styles so it works
  * without page-specific CSS.
  */
-function channels_stale_banner_html(int $companyId, int $staleHours = 6): string
+function channels_stale_banner_html(int $companyId, int $staleHours = 6, bool $showHealthLink = true): string
 {
     $stale = channels_stale_ingestion($companyId, $staleHours);
     if (!$stale) return '';
@@ -191,6 +191,7 @@ function channels_stale_banner_html(int $companyId, int $staleHours = 6): string
          . '<strong style="color:#991b1b;">Channel silence detected — messages may be stuck at the gateway.</strong><br>'
          . $body . '<br>'
          . '<span style="color:#7c2d12;">Check the provider dashboard: WhatsApp Cloud API webhook status, Evolution QR reconnect, or aiserve_chatbot delivery queue. '
-         . '<a href="/admin/channels_health.php" style="color:#991b1b;">Run health checks →</a></span>'
+         . ($showHealthLink ? '<a href="/admin/channels_health.php" style="color:#991b1b;">Run health checks →</a>' : 'Ask your workspace owner or manager to check the channel.')
+         . '</span>'
          . '</div></div></div>';
 }

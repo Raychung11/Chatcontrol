@@ -17,7 +17,7 @@ $err = '';
  * inputs). Kept as a closure so both paths stay in sync when filter
  * columns change.
  */
-$buildFilter = function (array $src) use ($companyId) {
+$buildFilter = function (array $src) use ($companyId, $current_user) {
     $q       = trim((string)($src['q'] ?? ''));
     $bId     = (int)($src['branch_id'] ?? 0);
     $tId     = (int)($src['tag_id'] ?? 0);
@@ -38,6 +38,12 @@ $buildFilter = function (array $src) use ($companyId) {
         array_push($params, $like, $like, $like, $like);
     }
     if ($bId > 0) { $where[] = 'c.branch_id = ?'; $params[] = $bId; }
+    // Branch-restricted users only ever touch contacts in their branches.
+    $allowedB = user_visible_branch_ids($current_user);
+    if ($allowedB !== null) {
+        $where[] = 'c.branch_id IN (' . implode(',', array_fill(0, count($allowedB), '?')) . ')';
+        foreach ($allowedB as $ab) $params[] = $ab;
+    }
     if ($dField !== '' && ($dFrom !== '' || $dTo !== '')) {
         $col = $dField === 'last_msg' ? 'c.last_message_at' : 'c.created_at';
         if ($dFrom !== '') { $where[] = "$col >= ?"; $params[] = $dFrom . ' 00:00:00'; }
@@ -175,6 +181,12 @@ if ($branchId > 0) {
     $where[]  = 'c.branch_id = ?';
     $params[] = $branchId;
 }
+// Branch-restricted users (user_branches) only see their branches' contacts.
+$allowedBranchIds = user_visible_branch_ids($current_user);
+if ($allowedBranchIds !== null) {
+    $where[] = 'c.branch_id IN (' . implode(',', array_fill(0, count($allowedBranchIds), '?')) . ')';
+    foreach ($allowedBranchIds as $ab) $params[] = $ab;
+}
 if ($dateField !== '' && ($dateFrom !== '' || $dateTo !== '')) {
     // Map the UI value to the actual column name.
     $col = $dateField === 'last_msg' ? 'c.last_message_at' : 'c.created_at';
@@ -201,8 +213,19 @@ if ($tagId > 0) {
     $params = array_merge($paramsBefore, $params);
 }
 
+// Contact.email + external_id may not exist on pre-phase-51 workspaces.
+$hasEnrich = false;
+try {
+    $c = $db->query(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'contacts'
+           AND COLUMN_NAME IN ('email','external_id')"
+    )->fetchColumn();
+    $hasEnrich = ((int)$c) === 2;
+} catch (Throwable $e) { /* leave false */ }
+
 $sql = 'SELECT c.id, c.display_name, c.profile_name, c.wa_id, c.wa_lid, c.phone,
-               c.branch_id, c.external_id, c.email, c.last_message_at,
+               c.branch_id, ' . ($hasEnrich ? 'c.external_id, c.email, ' : '') . 'c.last_message_at,
                b.name AS branch_name
         FROM contacts c
         ' . $joins . '
@@ -238,16 +261,6 @@ $tstmt = $db->prepare(
 $tstmt->execute([$companyId]);
 $allTags = $tstmt->fetchAll();
 
-// Contact.email + external_id may not exist on pre-phase-51 workspaces.
-$hasEnrich = false;
-try {
-    $c = $db->query(
-        "SELECT COUNT(*) FROM information_schema.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'contacts'
-           AND COLUMN_NAME IN ('email','external_id')"
-    )->fetchColumn();
-    $hasEnrich = ((int)$c) === 2;
-} catch (Throwable $e) { /* leave false */ }
 
 layout_start($current_user, 'Contacts', 'contacts');
 ?>

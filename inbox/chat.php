@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../inc/layout.php';
 require_once __DIR__ . '/../inc/provider.php';
 require_once __DIR__ . '/../inc/chat_render.php';
+require_once __DIR__ . '/../inc/inbox_query.php';
 
 $current_user = require_login();
 $companyId    = (int)$current_user['company_id'];
@@ -150,32 +151,131 @@ $enforceWindow = provider_enforces_24h_window($providerCtx);
 $supportsTemplates = provider_supports_templates($providerCtx);
 $windowOpen = !$enforceWindow || is_within_service_window($conv['service_window_expires_at']);
 
+// The inbox view this chat was opened from (filter, search, dropdowns).
+// Back returns to it, and on wide screens the list pane shows it.
+$ctx   = inbox_context_from($_GET);
+$ctxQs = inbox_context_qs($ctx);
+$listData = inbox_fetch($db, $current_user, $ctx['filter'], $ctx['q'],
+                        $ctx['department_id'], $ctx['tag_id'], $ctx['assignee_id']);
+
+// Header facts and one-click actions.
+$isMine    = !empty($conv['assigned_user_id']) && (int)$conv['assigned_user_id'] === (int)$current_user['id'];
+$canTake   = !$isMine && $conv['status'] !== 'closed'
+          && (user_can_assign($current_user) || empty($conv['assigned_user_id']));
+$priority  = (string)($conv['priority'] ?? 'normal');
+$windowEnd = ($enforceWindow && !empty($conv['service_window_expires_at']))
+           ? (int)strtotime((string)$conv['service_window_expires_at']) : 0;
+
+/** "5h 12m" style time left until $end (epoch seconds). */
+function chat_time_left(int $end): string
+{
+    $s = max(0, $end - time());
+    $h = intdiv($s, 3600);
+    $m = intdiv($s % 3600, 60);
+    return $h > 0 ? $h . 'h ' . $m . 'm' : max(1, $m) . 'm';
+}
+
 layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id']), 'inbox');
 ?>
-<div class="chat-shell" data-conversation-id="<?= (int)$conv['id'] ?>" data-user-role="<?= e((string)($current_user['role'] ?? 'agent')) ?>">
+<div class="chat-shell has-list-pane" data-conversation-id="<?= (int)$conv['id'] ?>" data-user-role="<?= e((string)($current_user['role'] ?? 'agent')) ?>">
+
+  <!-- Desktop list pane: the inbox view this chat came from, so the next
+       chat is one click away. Hidden below 1100px, where Back is used. -->
+  <aside class="chat-list-pane" aria-label="Conversations"
+         data-poll-scope="inbox" data-poll-quiet="1"
+         data-filter="<?= e($ctx['filter']) ?>"
+         data-q="<?= e($ctx['q']) ?>"
+         data-department-id="<?= (int)$ctx['department_id'] ?>"
+         data-tag-id="<?= (int)$ctx['tag_id'] ?>"
+         data-assignee-id="<?= (int)$ctx['assignee_id'] ?>"
+         data-active-conv="<?= (int)$conv['id'] ?>">
+    <div class="chat-list-head">
+      <strong><?= e(inbox_filter_label($ctx['filter'])) ?></strong>
+      <?php if ($ctx['q'] !== ''): ?><span class="muted small">“<?= e($ctx['q']) ?>”</span><?php endif; ?>
+      <a class="chat-list-change" href="/inbox/index.php<?= $ctxQs !== '' ? '?' . e($ctxQs) : '' ?>">Change view</a>
+    </div>
+    <div class="chat-list-rows" id="inbox-list">
+      <?php if (!$listData['conversations']): ?>
+        <?= inbox_empty_state_html($ctx) ?>
+      <?php endif; ?>
+      <?php foreach ($listData['conversations'] as $lc): ?>
+        <?= inbox_row_html($lc, $listData['tags_by_conv'][(int)$lc['id']] ?? [], $ctxQs) ?>
+      <?php endforeach; ?>
+    </div>
+  </aside>
 
   <section class="chat-main">
     <header class="chat-header">
-      <a class="chat-back" href="/inbox/index.php">&larr; Back</a>
+      <a class="chat-back" href="/inbox/index.php<?= $ctxQs !== '' ? '?' . e($ctxQs) : '' ?>" aria-label="Back to inbox">
+        <?= ui_icon('arrow-left') ?><span class="chat-back-label">Inbox</span>
+      </a>
       <div class="chat-title">
-        <strong id="chat-header-name"><?= e($conv['display_name'] ?: $conv['profile_name'] ?: $conv['wa_id']) ?></strong>
-        <span class="muted">+<?= e($conv['wa_id']) ?></span>
-        <?php if (!empty($conv['channel_name'])): ?>
-          <span class="chat-channel-badge"
-                title="This conversation is on <?= e((string)$conv['channel_name']) ?><?= !empty($conv['channel_phone']) ? ' (' . e((string)$conv['channel_phone']) . ')' : '' ?>">
-            via <?= e((string)$conv['channel_name']) ?>
-            <?php if (!empty($conv['channel_phone'])): ?>
-              <span class="muted"> · <?= e((string)$conv['channel_phone']) ?></span>
-            <?php endif; ?>
+        <div class="chat-title-row">
+          <strong id="chat-header-name"><?= e($conv['display_name'] ?: $conv['profile_name'] ?: $conv['wa_id']) ?></strong>
+          <span class="muted chat-phone">+<?= e($conv['wa_id']) ?></span>
+          <?php if (!empty($conv['channel_name'])): ?>
+            <span class="chat-channel-badge"
+                  title="This conversation is on <?= e((string)$conv['channel_name']) ?><?= !empty($conv['channel_phone']) ? ' (' . e((string)$conv['channel_phone']) . ')' : '' ?>">
+              via <?= e((string)$conv['channel_name']) ?>
+            </span>
+          <?php endif; ?>
+        </div>
+        <div class="chat-meta-row">
+          <?= status_badge($conv['status']) ?>
+          <span class="chat-chip<?= empty($conv['assigned_user_id']) ? ' chat-chip-warn' : '' ?>">
+            <?= ui_icon('user', 13) ?>
+            <?= empty($conv['assigned_user_id']) ? 'Unassigned' : ($isMine ? 'Assigned to you' : 'Assigned to ' . e((string)$conv['agent_name'])) ?>
           </span>
-        <?php endif; ?>
+          <?php if ($priority === 'high' || $priority === 'urgent'): ?>
+            <span class="chat-chip chat-chip-priority-<?= e($priority) ?>"><?= $priority === 'urgent' ? 'Urgent' : 'High priority' ?></span>
+          <?php endif; ?>
+          <?php if ($enforceWindow && $conv['status'] !== 'closed'): ?>
+            <?php if ($windowOpen && $windowEnd > 0): ?>
+              <span class="window-pill<?= ($windowEnd - time()) < 3600 ? ' window-pill-soon' : '' ?>" id="window-pill"
+                    data-expires="<?= $windowEnd ?>" data-now="<?= time() ?>"
+                    title="WhatsApp lets you send free-text replies for 24 hours after the customer's last message.">
+                <?= ui_icon('clock', 13) ?> <span class="window-pill-text">Reply window: <?= e(chat_time_left($windowEnd)) ?> left</span>
+              </span>
+            <?php else: ?>
+              <span class="window-pill window-pill-closed" title="The 24-hour reply window has closed. Only an approved template can be sent.">
+                <?= ui_icon('clock', 13) ?> Reply window closed: template only
+              </span>
+            <?php endif; ?>
+          <?php endif; ?>
+        </div>
       </div>
-      <div class="chat-status">
-        <?= status_badge($conv['status']) ?>
-        <?php if ($enforceWindow && !$windowOpen): ?>
-          <span class="badge badge-failed" title="24-hour service window expired">Window expired</span>
+      <div class="chat-quick">
+        <?php if ($canTake): ?>
+          <form class="conv-action-form" data-action="assign">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="assign">
+            <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
+            <input type="hidden" name="assigned_user_id" value="<?= (int)$current_user['id'] ?>">
+            <button class="btn btn-sm btn-primary" type="submit"><?= ui_icon('hand', 15) ?> Assign to me</button>
+          </form>
         <?php endif; ?>
-        <button type="button" class="chat-side-toggle" id="chat-side-toggle" aria-label="Conversation info">ⓘ</button>
+        <?php if ($conv['status'] === 'open' || $conv['status'] === 'escalated'): ?>
+          <form class="conv-action-form" data-action="change_status">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="change_status">
+            <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
+            <input type="hidden" name="status" value="pending">
+            <button class="btn btn-sm" type="submit" title="Waiting on the customer or a teammate">Mark pending</button>
+          </form>
+        <?php endif; ?>
+        <form class="conv-action-form" data-action="change_status">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="change_status">
+          <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
+          <?php if ($conv['status'] === 'closed'): ?>
+            <input type="hidden" name="status" value="open">
+            <button class="btn btn-sm" type="submit">Reopen</button>
+          <?php else: ?>
+            <input type="hidden" name="status" value="closed">
+            <button class="btn btn-sm" type="submit"><?= ui_icon('check', 15) ?> Close chat</button>
+          <?php endif; ?>
+        </form>
+        <button type="button" class="chat-side-toggle" id="chat-side-toggle" aria-label="Conversation details" title="Conversation details"><?= ui_icon('info', 20) ?></button>
       </div>
     </header>
 
@@ -216,24 +316,24 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
     ?>
     <?php if ($aiActive && $aiHasReplied && $currentUserInWorkspace): ?>
       <div class="ai-takeover-banner" id="ai-takeover-banner">
-        <div class="ai-takeover-icon">🤖</div>
+        <div class="ai-takeover-icon"><?= ui_icon('sparkles', 22) ?></div>
         <div class="ai-takeover-text">
           <strong>AI is handling this conversation.</strong>
           <span class="muted small">
             Click <em>Take over</em> to stop the AI and reply yourself — it won't touch this thread again until you unassign it.
           </span>
         </div>
-        <form method="post" action="/api/conversation_action.php" class="conv-action-form" data-action="assign" style="margin:0;">
+        <form method="post" action="/api/conversation_action.php" class="conv-action-form m-0" data-action="assign">
           <?= csrf_field() ?>
           <input type="hidden" name="action"           value="assign">
           <input type="hidden" name="conversation_id"  value="<?= (int)$conv['id'] ?>">
           <input type="hidden" name="assigned_user_id" value="<?= (int)$current_user['id'] ?>">
-          <button class="btn btn-primary btn-sm" type="submit">✋ Take over</button>
+          <button class="btn btn-primary btn-sm" type="submit"><?= ui_icon('hand', 15) ?> Take over</button>
         </form>
       </div>
     <?php elseif ($aiActive && $aiHasReplied): ?>
       <div class="ai-takeover-banner" id="ai-takeover-banner">
-        <div class="ai-takeover-icon">🤖</div>
+        <div class="ai-takeover-icon"><?= ui_icon('sparkles', 22) ?></div>
         <div class="ai-takeover-text">
           <strong>AI is handling this conversation.</strong>
           <span class="muted small">
@@ -304,7 +404,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
           <?php if ($aiEnabled): ?>
             <div id="ai-draft" class="ai-draft hidden">
               <div class="ai-draft-head">
-                <strong>🤖 AI suggested reply</strong>
+                <strong><?= ui_icon('sparkles', 15) ?> AI suggested reply</strong>
                 <span class="muted small" id="ai-draft-meta"></span>
               </div>
               <div class="ai-draft-body" id="ai-draft-body"></div>
@@ -315,26 +415,35 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
               </div>
             </div>
           <?php endif; ?>
-          <textarea name="message_text" id="composer-text" rows="2" maxlength="4000"
-                    placeholder="Type a reply (the customer will see this on WhatsApp)…"></textarea>
+          <div class="composer-input-wrap">
+            <!-- Saved replies picker: opens when the reply starts with "/"
+                 or from the Saved replies button. Filled by app.js. -->
+            <div class="saved-reply-pop hidden" id="saved-reply-pop" role="listbox" aria-label="Saved replies"></div>
+            <textarea name="message_text" id="composer-text" rows="2" maxlength="4000"
+                      data-contact-name="<?= e((string)($conv['display_name'] ?: $conv['profile_name'] ?: '')) ?>"
+                      aria-label="Reply to the customer"
+                      placeholder="Type a reply, or / for saved replies"></textarea>
+          </div>
           <div class="composer-actions">
             <div class="composer-extras">
               <?php if ($aiEnabled): ?>
-                <button type="button" class="btn btn-sm" id="ai-suggest-btn" title="Get an AI draft for the customer's last message">🤖 AI suggest</button>
+                <button type="button" class="btn btn-sm" id="ai-suggest-btn" title="Get an AI draft for the customer's last message"><?= ui_icon('sparkles', 15) ?> AI suggest</button>
               <?php endif; ?>
+              <button type="button" class="btn btn-sm" id="saved-reply-btn" title="Insert a saved reply (or type / in the box)"><?= ui_icon('bolt', 15) ?> Saved replies</button>
               <?php if ($templates && $supportsTemplates): ?>
-                <button type="button" class="btn btn-sm" id="open-template-picker">Send template</button>
+                <button type="button" class="btn btn-sm" id="open-template-picker"><?= ui_icon('template', 15) ?> Send template</button>
               <?php endif; ?>
-              <label class="btn btn-sm" for="media-input">📎 Attach</label>
+              <label class="btn btn-sm" for="media-input" title="Attach a photo, video or file"><?= ui_icon('paperclip', 15) ?> <span class="btn-label">Attach</span></label>
               <input type="file" id="media-input" name="media" hidden
                      accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
               <button type="button" class="btn btn-sm" id="voice-record-btn"
-                      title="Record a voice message">🎙 Record</button>
+                      title="Record a voice message"><?= ui_icon('mic', 15) ?> <span class="btn-label">Record</span></button>
               <span class="muted small" id="media-status"></span>
             </div>
-            <div>
+            <div class="composer-send">
+              <span class="muted small composer-hint" id="composer-hint">Enter to send · Shift+Enter for a new line</span>
               <span class="muted small" id="composer-status"></span>
-              <button class="btn btn-primary" type="submit">Send</button>
+              <button class="btn btn-primary" type="submit"><?= ui_icon('send', 15) ?> Send</button>
             </div>
           </div>
         </form>
@@ -366,7 +475,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
   </section>
 
   <aside class="chat-side" id="chat-side">
-    <button type="button" class="chat-side-close" id="chat-side-close" aria-label="Close">×</button>
+    <button type="button" class="chat-side-close" id="chat-side-close" aria-label="Close"><?= ui_icon('x', 22) ?></button>
     <div class="side-section">
       <h3>Customer</h3>
       <form class="contact-rename-form" id="contact-rename-form">
@@ -394,19 +503,18 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
         <span>WhatsApp ID</span>
         <strong>
           <?php if ($isLidContact): ?>
-            <span title="This customer uses WhatsApp LID privacy. Their real phone number is masked by Meta — you can't broadcast or SMS them. Ask for phone number in-chat if you need it."
-                  style="display:inline-block; background:#fef3c7; color:#78350f; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600;">
-              🔒 Anonymous (LID)
+            <span class="lid-badge" title="This customer uses WhatsApp's privacy ID. Meta hides their real phone number, so you can't broadcast or SMS them. Ask for their number in the chat if you need it.">
+              <?= ui_icon('lock', 12) ?> Number hidden by WhatsApp
             </span><br>
           <?php endif; ?>
-          <span style="<?= $isLidContact ? 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#64748b;' : '' ?>">
+          <span class="<?= $isLidContact ? 'lid-id' : '' ?>">
             <?= $isLidContact ? '' : '+' ?><?= e($conv['wa_id']) ?>
           </span>
         </strong>
       </div>
       <?php if ($isLidContact): ?>
-        <div class="muted small" style="padding: 6px 10px; background:#fffbeb; border-left:3px solid #f59e0b; border-radius:4px; margin: 4px 0 8px; font-size: 12px;">
-          Privacy-preserving ID from Meta. Reply works normally, but this customer <strong>can't be broadcast to</strong>. If you know their real number, use <strong>Merge…</strong> below to combine records.
+        <div class="side-note side-note-warn">
+          Replies work normally, but this customer <strong>can't be broadcast to</strong>. If you know their real number, use <strong>Merge</strong> below to combine the two records.
         </div>
       <?php endif; ?>
       <?php if (!empty($conv['channel_name'])): ?>
@@ -425,12 +533,12 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
         <!-- Merge-contacts button — opens a modal to pick a target contact.
              Especially useful for LID phantom + real-phone duplicate cases,
              but also handles any manual dedup. -->
-        <div style="margin: 6px 0 10px;">
+        <div class="side-row">
           <button type="button" class="btn btn-sm" id="merge-contact-btn"
                   data-source-id="<?= (int)$conv['contact_id'] ?>"
                   data-source-name="<?= e((string)($conv['display_name'] ?: $conv['profile_name'] ?: $conv['wa_id'])) ?>"
                   title="Merge this contact into another one (moves all messages + conversations)">
-            🔀 Merge into another contact…
+            <?= ui_icon('merge', 15) ?> Merge into another contact…
           </button>
         </div>
       <?php endif; ?>
@@ -443,12 +551,12 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
         $branchList = $branchList->fetchAll();
       ?>
       <?php if ($branchList): ?>
-        <form class="contact-branch-form" id="contact-branch-form" style="margin: 8px 0;">
+        <form class="contact-branch-form side-row" id="contact-branch-form">
           <?= csrf_field() ?>
           <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
           <label for="contact-branch-select" class="kv-label">Branch</label>
           <div class="contact-rename-row">
-            <select id="contact-branch-select" name="branch_id" style="flex:1;">
+            <select id="contact-branch-select" name="branch_id" class="flex-1">
               <option value="0"><?= empty($conv['contact_branch_id']) ? '— None —' : '— Remove branch —' ?></option>
               <?php foreach ($branchList as $b): ?>
                 <option value="<?= (int)$b['id'] ?>" <?= (int)$b['id'] === (int)($conv['contact_branch_id'] ?? 0) ? 'selected' : '' ?>>
@@ -463,7 +571,6 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
           </div>
         </form>
       <?php endif; ?>
-      <div class="kv"><span>Status</span><strong><?= e(ucfirst($conv['status'])) ?></strong></div>
       <div class="kv"><span>Last customer msg</span><strong><?= e(fmt_dt($conv['last_customer_message_at'])) ?></strong></div>
       <div class="kv"><span>Window expires</span>
         <strong><?= e(fmt_dt($conv['service_window_expires_at'])) ?></strong>
@@ -472,12 +579,13 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
 
     <div class="side-section">
       <h3>Assignment</h3>
-      <form class="conv-action-form" data-action="assign">
+      <form class="conv-action-form" data-action="assign" data-autosave="1">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="assign">
         <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
         <?php if (user_can_assign($current_user)): ?>
-          <select name="assigned_user_id">
+          <label class="kv-label" for="side-assignee">Assigned to</label>
+          <select name="assigned_user_id" id="side-assignee">
             <option value="0">— Unassigned —</option>
             <?php foreach ($agents as $a): ?>
               <option value="<?= (int)$a['id'] ?>" <?= ((int)$conv['assigned_user_id'] === (int)$a['id']) ? 'selected' : '' ?>>
@@ -485,7 +593,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
               </option>
             <?php endforeach; ?>
           </select>
-          <button class="btn btn-sm" type="submit">Save</button>
+          <noscript><button class="btn btn-sm" type="submit">Save</button></noscript>
         <?php else: ?>
           <div class="muted small">Assigned to: <?= e($conv['agent_name'] ?: 'Unassigned') ?></div>
           <?php if (empty($conv['assigned_user_id']) || (int)$conv['assigned_user_id'] === (int)$current_user['id']): ?>
@@ -496,12 +604,12 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
       </form>
 
       <?php if (user_can_assign($current_user)): ?>
-      <form class="conv-action-form" data-action="change_department">
+      <form class="conv-action-form" data-action="change_department" data-autosave="1">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="change_department">
         <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
-        <label class="muted small">Department</label>
-        <select name="department_id">
+        <label class="kv-label" for="side-department">Department</label>
+        <select name="department_id" id="side-department">
           <option value="0">— None —</option>
           <?php foreach ($departments as $d): ?>
             <option value="<?= (int)$d['id'] ?>" <?= ((int)$conv['department_id'] === (int)$d['id']) ? 'selected' : '' ?>>
@@ -509,23 +617,36 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
             </option>
           <?php endforeach; ?>
         </select>
-        <button class="btn btn-sm" type="submit">Save</button>
+        <noscript><button class="btn btn-sm" type="submit">Save</button></noscript>
       </form>
       <?php endif; ?>
     </div>
 
     <div class="side-section">
-      <h3>Status</h3>
-      <form class="conv-action-form" data-action="change_status">
+      <h3>Status and priority</h3>
+      <form class="conv-action-form" data-action="change_status" data-autosave="1">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="change_status">
         <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
-        <select name="status">
-          <?php foreach (['open','pending','escalated','closed'] as $s): ?>
-            <option value="<?= $s ?>" <?= $conv['status'] === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
+        <label class="kv-label" for="side-status">Status</label>
+        <select name="status" id="side-status">
+          <?php foreach (['open','pending','escalated','closed'] as $st): ?>
+            <option value="<?= $st ?>" <?= $conv['status'] === $st ? 'selected' : '' ?>><?= ucfirst($st) ?></option>
           <?php endforeach; ?>
         </select>
-        <button class="btn btn-sm" type="submit">Update</button>
+        <noscript><button class="btn btn-sm" type="submit">Update</button></noscript>
+      </form>
+      <form class="conv-action-form" data-action="set_priority" data-autosave="1">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="set_priority">
+        <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
+        <label class="kv-label" for="side-priority">Priority</label>
+        <select name="priority" id="side-priority">
+          <?php foreach (['low' => 'Low', 'normal' => 'Normal', 'high' => 'High', 'urgent' => 'Urgent'] as $pv => $pl): ?>
+            <option value="<?= $pv ?>" <?= $priority === $pv ? 'selected' : '' ?>><?= $pl ?></option>
+          <?php endforeach; ?>
+        </select>
+        <noscript><button class="btn btn-sm" type="submit">Update</button></noscript>
       </form>
     </div>
 
@@ -565,7 +686,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
       <h3>Handover summary</h3>
       <p class="muted small">AI-generated summary so a teammate can pick up cleanly.</p>
       <button type="button" class="btn btn-sm" id="summarize-btn" data-conversation-id="<?= (int)$conv['id'] ?>">
-        🤖 Generate summary
+        <?= ui_icon('sparkles', 15) ?> Generate summary
       </button>
       <div id="summary-box" class="summary-box hidden">
         <div class="summary-text" id="summary-text"></div>
@@ -595,25 +716,24 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
         ];
       ?>
       <div class="side-section">
-        <h3>🍜 F&B orders from this customer <small class="muted">(<?= count($fnbOrders) ?>)</small></h3>
-        <div style="display:flex; flex-direction:column; gap:6px;">
+        <h3>F&amp;B orders from this customer <small class="muted">(<?= count($fnbOrders) ?>)</small></h3>
+        <div class="fnb-order-list">
           <?php foreach ($fnbOrders as $o):
             $s = $statusColor[$o['status']] ?? ['bg' => '#f1f5f9', 'fg' => '#334155', 'label' => ucfirst((string)$o['status'])];
           ?>
             <?php if ($canOpenFnb): ?>
-            <a href="/admin/fnb_order_view.php?id=<?= (int)$o['id'] ?>"
-               style="display:block; padding:8px 10px; border:1px solid #e3e8ee; border-radius:6px; text-decoration:none; color:#0f172a; background:#fff;"
-               title="Open on kanban / dashboard">
+            <a class="fnb-order-card" href="/admin/fnb_order_view.php?id=<?= (int)$o['id'] ?>"
+               title="Open the order">
             <?php else: ?>
-            <div style="display:block; padding:8px 10px; border:1px solid #e3e8ee; border-radius:6px; color:#0f172a; background:#fff;">
+            <div class="fnb-order-card">
             <?php endif; ?>
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                <strong style="font-size:13px;">#<?= e((string)$o['order_number']) ?></strong>
-                <span style="background: <?= e($s['bg']) ?>; color: <?= e($s['fg']) ?>; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;">
+              <div class="fnb-order-top">
+                <strong>#<?= e((string)$o['order_number']) ?></strong>
+                <span class="fnb-order-status" style="--bg: <?= e($s['bg']) ?>; --fg: <?= e($s['fg']) ?>;">
                   <?= e($s['label']) ?>
                 </span>
               </div>
-              <div class="muted small" style="margin-top:2px;">
+              <div class="muted small fnb-order-meta">
                 <?= e($orderCurrency) ?> <?= number_format((float)$o['total'], 2) ?>
                 · <?= e((string)$o['order_type']) ?>
                 · <?= e(fmt_dt($o['created_at'], 'M j, H:i')) ?>
@@ -622,10 +742,8 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
           <?php endforeach; ?>
         </div>
         <?php if ($canOpenFnb): ?>
-        <div style="margin-top:8px;">
-          <a class="btn btn-sm" href="/admin/fnb_orders.php" style="width:100%; text-align:center;">
-            📋 Open F&B kanban →
-          </a>
+        <div class="side-row">
+          <a class="btn btn-sm btn-block" href="/admin/fnb_orders.php">Open all F&amp;B orders</a>
         </div>
         <?php endif; ?>
       </div>
@@ -650,7 +768,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
               $safe = nl2br(e($n['note_text']));
               $safe = preg_replace_callback(
                   '#((?:https?://|/admin/|/inbox/)[^\s<]+)#',
-                  fn($m) => '<a href="' . $m[1] . '" style="color:#0072B2;">' . $m[1] . '</a>',
+                  fn($m) => '<a class="note-link" href="' . $m[1] . '">' . $m[1] . '</a>',
                   $safe
               );
               echo $safe;

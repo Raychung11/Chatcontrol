@@ -129,6 +129,129 @@
     });
   }
 
+  // ---- Saved replies ("/" picker) + Enter to send ----------------
+  // Typing "/" at the start of the reply box (or pressing the Saved
+  // replies button) opens a short list; arrow keys + Enter or a click
+  // drops the reply in. {name} becomes the customer's name.
+  // Enter sends on a keyboard; Shift+Enter adds a line. On touch
+  // screens Enter keeps adding a line, since there's no Shift key.
+  const composerText = document.getElementById('composer-text');
+  const srPop  = document.getElementById('saved-reply-pop');
+  const srBtn  = document.getElementById('saved-reply-btn');
+  let srItems  = null;     // loaded once, on first use
+  let srShown  = [];
+  let srIndex  = 0;
+  let srFromButton = false;
+
+  async function loadSavedReplies() {
+    if (srItems) return srItems;
+    try {
+      const res  = await fetch('/api/saved_replies.php', { headers: { 'X-CSRF-Token': csrfToken } });
+      const data = await res.json().catch(() => ({}));
+      srItems = (data.ok && Array.isArray(data.items)) ? data.items : [];
+      srItems.canManage = !!data.can_manage;
+    } catch (_) { srItems = []; }
+    return srItems;
+  }
+  function srEsc(t) {
+    return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function srClose() {
+    if (!srPop) return;
+    srPop.classList.add('hidden');
+    srPop.innerHTML = '';
+    srShown = [];
+    srFromButton = false;
+  }
+  function srIsOpen() { return !!(srPop && !srPop.classList.contains('hidden')); }
+  function srRender(query) {
+    const q = (query || '').toLowerCase();
+    srShown = srItems.filter((it) =>
+      !q || it.shortcut.toLowerCase().indexOf(q) !== -1 || it.title.toLowerCase().indexOf(q) !== -1
+    ).slice(0, 8);
+    srIndex = 0;
+    if (!srShown.length) {
+      const none = srItems.length
+        ? 'No saved reply matches “/' + srEsc(query) + '”.'
+        : 'No saved replies yet.' + (srItems.canManage ? ' <a href="/admin/saved_replies.php">Add some</a>' : ' Ask a manager to add some.');
+      srPop.innerHTML = '<div class="saved-reply-empty">' + none + '</div>';
+    } else {
+      srPop.innerHTML = srShown.map((it, i) =>
+        '<button type="button" role="option" class="saved-reply-opt' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">'
+        + '<span class="saved-reply-key">/' + srEsc(it.shortcut) + '</span>'
+        + '<span class="saved-reply-title">' + srEsc(it.title) + '</span>'
+        + '<span class="saved-reply-text">' + srEsc(it.body.slice(0, 90)) + '</span>'
+        + '</button>').join('');
+    }
+    srPop.classList.remove('hidden');
+  }
+  function srMove(d) {
+    if (!srShown.length) return;
+    srIndex = (srIndex + d + srShown.length) % srShown.length;
+    srPop.querySelectorAll('.saved-reply-opt').forEach((b, i) => b.classList.toggle('on', i === srIndex));
+    const on = srPop.querySelector('.saved-reply-opt.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  function srPick(i) {
+    const it = srShown[i];
+    if (!it || !composerText) return;
+    const name = composerText.dataset.contactName || '';
+    let body = it.body.replace(/\{name\}/gi, name || 'there');
+    if (srFromButton && composerText.value.trim() !== '') {
+      composerText.value = composerText.value.replace(/\s*$/, ' ') + body;
+    } else {
+      composerText.value = body;
+    }
+    srClose();
+    composerText.focus();
+    composerText.setSelectionRange(composerText.value.length, composerText.value.length);
+  }
+  async function srCheckInput() {
+    if (!composerText || !srPop) return;
+    const m = /^\/([\w-]*)$/.exec(composerText.value);
+    if (!m) { if (!srFromButton) srClose(); return; }
+    await loadSavedReplies();
+    srFromButton = false;
+    srRender(m[1]);
+  }
+  if (composerText && srPop) {
+    composerText.addEventListener('input', srCheckInput);
+    srPop.addEventListener('mousedown', (e) => e.preventDefault());   // keep focus in the box
+    srPop.addEventListener('click', (e) => {
+      const b = e.target.closest('.saved-reply-opt');
+      if (b) srPick(parseInt(b.dataset.i, 10));
+    });
+    document.addEventListener('click', (e) => {
+      if (srIsOpen() && !srPop.contains(e.target) && e.target !== composerText && (!srBtn || !srBtn.contains(e.target))) srClose();
+    });
+  }
+  if (srBtn && srPop) {
+    srBtn.addEventListener('click', async () => {
+      if (srIsOpen()) { srClose(); return; }
+      await loadSavedReplies();
+      srRender('');
+      srFromButton = true;
+      if (composerText) composerText.focus();
+    });
+  }
+  if (composerText && composer) {
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const hint = document.getElementById('composer-hint');
+    if (coarse && hint) hint.textContent = '';
+    composerText.addEventListener('keydown', (e) => {
+      if (srIsOpen()) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); srMove(1); return; }
+        if (e.key === 'ArrowUp')   { e.preventDefault(); srMove(-1); return; }
+        if (e.key === 'Escape')    { e.preventDefault(); srClose(); return; }
+        if ((e.key === 'Enter' || e.key === 'Tab') && srShown.length) { e.preventDefault(); srPick(srIndex); return; }
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !coarse) {
+        e.preventDefault();
+        if (composer.requestSubmit) composer.requestSubmit(); else composer.dispatchEvent(new Event('submit', { cancelable: true }));
+      }
+    });
+  }
+
   // ---- Media upload (file picker -> server upload) ----------------
   const mediaInput = document.getElementById('media-input');
   if (mediaInput && composer) {
@@ -499,11 +622,19 @@
   }
 
   // ---- Conversation actions (assign / status / department / note) ----
+  // Side-panel dropdowns save as soon as they change (no Save button).
+  document.querySelectorAll('form.conv-action-form[data-autosave="1"] select').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const form = sel.form;
+      if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+  });
   document.querySelectorAll('form.conv-action-form').forEach((form) => {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = form.querySelector('button[type="submit"]');
       if (btn) btn.disabled = true;
+      form.classList.add('is-saving');
       try {
         const fd  = new FormData(form);
         const res = await fetch('/api/conversation_action.php', {
@@ -530,9 +661,43 @@
         alert('Network error: ' + err.message);
       } finally {
         if (btn) btn.disabled = false;
+        form.classList.remove('is-saving');
       }
     });
   });
+
+  // ---- Reply-window countdown (chat header) ----------------------
+  // Meta allows free-text replies for 24h after the customer's last
+  // message. The pill counts down using the server's clock as the
+  // reference, and reloads once the window closes so the composer
+  // switches to template-only.
+  const windowPill = document.getElementById('window-pill');
+  if (windowPill) {
+    const expires = parseInt(windowPill.dataset.expires || '0', 10);
+    const skew = parseInt(windowPill.dataset.now || '0', 10) * 1000 - Date.now();
+    const textEl = windowPill.querySelector('.window-pill-text');
+    const tick = () => {
+      const left = Math.floor((expires * 1000 - (Date.now() + skew)) / 1000);
+      if (left <= 0) { location.reload(); return; }
+      const h = Math.floor(left / 3600);
+      const m = Math.max(h > 0 ? 0 : 1, Math.floor((left % 3600) / 60));
+      if (textEl) textEl.textContent = 'Reply window: ' + (h > 0 ? h + 'h ' + m + 'm' : m + 'm') + ' left';
+      windowPill.classList.toggle('window-pill-soon', left < 3600);
+    };
+    tick();
+    setInterval(tick, 30000);
+  }
+
+  // ---- User menu (sidebar footer): close when clicking elsewhere ----
+  const userMenu = document.getElementById('user-menu');
+  if (userMenu) {
+    document.addEventListener('click', (e) => {
+      if (userMenu.open && !userMenu.contains(e.target)) userMenu.open = false;
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && userMenu.open) userMenu.open = false;
+    });
+  }
 
   // ---- Contact branch selector (side panel Branch field) ----
   const branchForm = document.getElementById('contact-branch-form');
@@ -883,7 +1048,22 @@
   }
 
   // ---- Inbox live refresh -----------------------------------------
-  const inboxShell = document.querySelector('.inbox-shell[data-poll-scope="inbox"]');
+  // The inbox page and the chat page's desktop list pane both carry
+  // data-poll-scope="inbox". The list pane is "quiet": no beep or tab
+  // title (the chat poller already handles new messages there).
+  const inboxShell = document.querySelector('[data-poll-scope="inbox"]');
+  const inboxQuiet = !!(inboxShell && inboxShell.dataset.pollQuiet === '1');
+
+  function markActiveRow() {
+    if (!inboxShell || !inboxShell.dataset.activeConv) return;
+    const row = inboxShell.querySelector('.ix-row[data-conv-id="' + inboxShell.dataset.activeConv + '"]');
+    if (row) { row.classList.add('is-active'); row.setAttribute('aria-current', 'page'); }
+    return row;
+  }
+  const firstActive = markActiveRow();
+  if (firstActive && inboxShell.offsetParent !== null) {
+    firstActive.scrollIntoView({ block: 'nearest' });
+  }
   let inboxPolling = false;
   let lastInboxHtml = null;
   // Track awaiting count across polls so we can beep + flash the tab title
@@ -897,6 +1077,8 @@
 
   async function pollInboxOnce() {
     if (!inboxShell || inboxPolling || hidden()) return;
+    // Pane hidden (narrow screen): nothing to refresh.
+    if (inboxQuiet && inboxShell.offsetParent === null) return;
     inboxPolling = true;
     try {
       const qs = new URLSearchParams({
@@ -906,6 +1088,7 @@
         department_id: inboxShell.dataset.departmentId || '0',
         tag_id: inboxShell.dataset.tagId || '0',
         assignee_id: inboxShell.dataset.assigneeId || '0',
+        link_ctx: '1',
       });
       const res  = await fetch('/api/poll.php?' + qs.toString(),
         { headers: { 'X-CSRF-Token': csrfToken } });
@@ -920,6 +1103,7 @@
         if (lastInboxHtml !== data.rows_html) {
           list.innerHTML = data.rows_html;
           lastInboxHtml = data.rows_html;
+          markActiveRow();
         }
       }
       document.querySelectorAll('.inbox-quickfilters .count[data-count]').forEach((el) => {
@@ -928,6 +1112,7 @@
       });
 
       // Awaiting-reply notification: beep when the count climbs, update tab title.
+      if (inboxQuiet) return;
       const awaiting = (data.counts && data.counts.awaiting) || 0;
       if (lastAwaitingCount !== null && awaiting > lastAwaitingCount) beep();
       lastAwaitingCount = awaiting;
@@ -938,7 +1123,7 @@
 
   // Seed the title from server-rendered counts on first paint so the
   // indicator is correct before the first poll completes.
-  if (inboxShell) {
+  if (inboxShell && !inboxQuiet) {
     const seed = document.querySelector('.inbox-quickfilters .count[data-count="awaiting"]');
     if (seed) {
       const n = parseInt(seed.textContent || '0', 10) || 0;

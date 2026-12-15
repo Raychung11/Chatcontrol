@@ -219,6 +219,50 @@ $brandColor = '#25D366';
 // colorblind readers still tell adjacent series apart.
 $palette = ['#16A34A', '#2563EB', '#9333EA', '#F59E0B', '#EA580C', '#0891B2', '#DB2777', '#65A30D'];
 
+// ---- Get started checklist (owners and managers, new workspaces) ----
+// Five setup steps that tick themselves off from real data. The card
+// hides once all five are done, or when the user hides it.
+$setupSteps = [];
+if ($canManageTools) {
+    $q = function (string $sql, array $p = []) use ($db): int {
+        try { $st = $db->prepare($sql); $st->execute($p); return (int)$st->fetchColumn(); }
+        catch (Throwable $e) { return 0; }
+    };
+    $isOwner = $role === 'super_admin';
+    // register.php creates an empty Cloud API channel, so "connected"
+    // means a channel with real credentials, a linked phone, a web or
+    // chatbot channel, or simply that a customer message has arrived.
+    $channelReady = $q(
+        "SELECT COUNT(*) FROM channels WHERE company_id = ? AND status = 'active' AND (
+            (provider = 'cloud_api' AND COALESCE(phone_number_id, '') <> '' AND COALESCE(access_token, '') <> '')
+         OR (provider = 'evolution' AND evolution_status = 'connected')
+         OR provider NOT IN ('cloud_api', 'evolution'))",
+        [$companyId]
+    ) > 0 || $q("SELECT COUNT(*) FROM messages WHERE company_id = ? AND direction = 'incoming'", [$companyId]) > 0;
+    $setupSteps = [
+        ['done' => $channelReady,
+         'label' => 'Connect your WhatsApp number',
+         'href' => $isOwner ? '/admin/channels.php' : '', 'cta' => 'Connect',
+         'note' => $isOwner ? '' : 'The workspace owner can do this.'],
+        ['done' => $q("SELECT COUNT(*) FROM users WHERE company_id = ? AND status = 'active'", [$companyId]) > 1,
+         'label' => 'Invite a teammate',
+         'href' => $isOwner ? '/admin/users.php' : '', 'cta' => 'Invite',
+         'note' => $isOwner ? '' : 'The workspace owner can do this.'],
+        ['done' => $q('SELECT COUNT(*) FROM auto_replies WHERE company_id = ?', [$companyId]) > 0,
+         'label' => 'Set a greeting or auto reply',
+         'href' => '/admin/auto_replies.php', 'cta' => 'Set up', 'note' => ''],
+        ['done' => $q('SELECT COUNT(*) FROM message_templates WHERE company_id = ?', [$companyId]) > 0,
+         'label' => 'Add message templates',
+         'href' => '/admin/templates.php', 'cta' => 'Add', 'note' => ''],
+        ['done' => $q("SELECT COUNT(*) FROM messages WHERE company_id = ? AND direction = 'outgoing'", [$companyId]) > 0,
+         'label' => 'Send your first message',
+         'href' => '/inbox/new_chat.php', 'cta' => 'Try it', 'note' => ''],
+    ];
+}
+$setupDone  = count(array_filter($setupSteps, fn($st) => $st['done']));
+$showSetup  = $setupSteps && $setupDone < count($setupSteps);
+$noMessagesYet = array_sum(array_column($volumeSeries, 'n')) === 0;
+
 layout_start($current_user, 'Dashboard', 'dashboard');
 ?>
 <?php
@@ -413,6 +457,50 @@ echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ??
 
 <div class="dash-wrap">
 
+  <?php if ($showSetup): ?>
+  <!-- ============ Get started checklist ============ -->
+  <section class="setup-card" id="setup-card" data-company="<?= (int)$companyId ?>" aria-labelledby="setup-title">
+    <div class="setup-head">
+      <div>
+        <h2 id="setup-title">Get started</h2>
+        <p class="muted small">A few steps to get your team answering WhatsApp chats here.</p>
+      </div>
+      <div class="setup-progress-text"><?= (int)$setupDone ?> of <?= count($setupSteps) ?> done</div>
+    </div>
+    <div class="setup-bar" role="progressbar" aria-valuemin="0" aria-valuemax="<?= count($setupSteps) ?>" aria-valuenow="<?= (int)$setupDone ?>">
+      <span style="width: <?= (int)round($setupDone / count($setupSteps) * 100) ?>%"></span>
+    </div>
+    <ol class="setup-steps">
+      <?php foreach ($setupSteps as $st): ?>
+        <li class="<?= $st['done'] ? 'is-done' : '' ?>">
+          <span class="setup-check" aria-hidden="true"><?= $st['done'] ? ui_icon('check', 14) : '' ?></span>
+          <span class="setup-label"><?= e($st['label']) ?>
+            <?php if (!$st['done'] && $st['note'] !== ''): ?><span class="muted small"> · <?= e($st['note']) ?></span><?php endif; ?>
+          </span>
+          <?php if ($st['done']): ?>
+            <span class="setup-done-text">Done</span>
+          <?php elseif ($st['href'] !== ''): ?>
+            <a class="btn btn-sm" href="<?= e($st['href']) ?>"><?= e($st['cta']) ?></a>
+          <?php endif; ?>
+        </li>
+      <?php endforeach; ?>
+    </ol>
+    <button type="button" class="setup-hide" id="setup-hide">Hide this checklist</button>
+  </section>
+  <script>
+  (function () {
+    var card = document.getElementById('setup-card');
+    if (!card) return;
+    var key = 'aiserve_setup_hidden_' + card.dataset.company;
+    try { if (localStorage.getItem(key) === '1') { card.hidden = true; return; } } catch (e) {}
+    document.getElementById('setup-hide').addEventListener('click', function () {
+      try { localStorage.setItem(key, '1'); } catch (e) {}
+      card.hidden = true;
+    });
+  })();
+  </script>
+  <?php endif; ?>
+
   <!-- ============ Alerts (only when actionable) ============ -->
   <?php if ($alerts): ?>
     <div class="dash-alerts">
@@ -451,14 +539,14 @@ echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ??
       <div class="value"><?= (int)($stats['mine'] ?? 0) ?></div>
       <div class="sub">Your open queue</div>
     </a>
-    <div class="dash-kpi" style="cursor:default;">
+    <div class="dash-kpi dash-kpi-static">
       <div class="label">Avg first response · today</div>
       <div class="value <?= $avgRespSecs > 3600 ? 'warn' : ($avgRespSecs > 0 ? 'good' : '') ?>">
         <?= e($fmtDur($avgRespSecs)) ?>
       </div>
       <div class="sub">Customer wait until first reply</div>
     </div>
-    <div class="dash-kpi" style="cursor:default;">
+    <div class="dash-kpi dash-kpi-static">
       <div class="label">Messages today</div>
       <div class="value"><?= (int)$msgsToday ?></div>
       <div class="sub">All inbound + outbound</div>
@@ -488,6 +576,12 @@ echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ??
 
     <div class="dash-card dash-vol">
       <h3>Message volume · last 14 days</h3>
+      <?php if ($noMessagesYet): ?>
+      <div class="dash-empty dash-empty-chart">
+        <strong>No messages in the last 14 days.</strong>
+        <span>Once customers message your WhatsApp number, daily totals show up here.</span>
+      </div>
+      <?php else: ?>
       <div class="card-sub">Peak day: <strong><?= (int)$maxVol ?></strong> messages</div>
       <?php
         $chartW = 600; $chartH = 180;
@@ -532,6 +626,7 @@ echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ??
           </text>
         <?php endforeach; ?>
       </svg>
+      <?php endif; ?>
     </div>
 
     <div class="dash-card">
@@ -634,7 +729,7 @@ echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ??
       <a class="btn btn-sm" href="/inbox/index.php">Open inbox →</a>
     </div>
     <?php if (!$recent): ?>
-      <div class="dash-empty">No conversations yet. Inbound messages will appear here.</div>
+      <div class="dash-empty">No conversations yet. When customers message your WhatsApp number, they show up here.</div>
     <?php else: ?>
       <table>
         <thead>

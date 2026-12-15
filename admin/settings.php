@@ -17,7 +17,7 @@ if (is_post()) {
         $db->prepare('UPDATE companies SET webhook_verify_token = ? WHERE id = ?')
            ->execute([$newToken, $companyId]);
         log_activity($companyId, (int)$current_user['id'], 'webhook_token_regenerated', 'company', $companyId);
-        $msg = 'New webhook_verify_token generated. Length: ' . strlen($newToken) . ' chars. Used for HMAC-signing media URLs sent to gateway providers.';
+        $msg = 'New security key created.';
     } else {
     // Settings is now workspace-level ONLY: company identity, brand,
     // timezone, default department, operational alerts. All WhatsApp
@@ -162,18 +162,26 @@ $departments = $dstmt->fetchAll();
 
 layout_start($current_user, 'Workspace settings', 'settings', $company['brand_color'] ?? '#25D366');
 ?>
-<div class="card">
-  <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
-  <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
+<?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
+<?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
+<nav class="settings-tabs" id="settings-tabs" aria-label="Settings sections" hidden>
+  <a href="#general" data-tab="general">General</a>
+  <a href="#alerts" data-tab="alerts">Alerts</a>
+  <a href="#storage" data-tab="storage">Storage</a>
+  <a href="#security" data-tab="security">Security</a>
+  <a href="#jobs" data-tab="jobs">Scheduled tasks</a>
+</nav>
+<div class="card" id="settings-form-card">
 
   <form method="post" class="form-grid" enctype="multipart/form-data">
     <?= csrf_field() ?>
 
+    <div class="settings-panel" data-settings-tab="general">
     <h2>Company</h2>
-    <div class="alert alert-info" style="margin-bottom:8px;">
-      Workspace identifier: <code><?= e($company['slug'] ?? '') ?></code> · Plan: <strong><?= e(ucfirst((string)($company['plan'] ?? 'starter'))) ?></strong>
+    <div class="alert alert-info mb-8">
+      Your workspace ID: <code><?= e($company['slug'] ?? '') ?></code> · Plan: <strong><?= e(ucfirst((string)($company['plan'] ?? 'starter'))) ?></strong>
       (<?= (int)company_user_count($companyId) ?> / <?= (int)plan_seat_limit((string)($company['plan'] ?? 'starter')) ?> seats used).
-      The slug is used in your webhook URLs and cannot be changed once issued.
+      The workspace ID is part of your WhatsApp connection links, so it can't be changed.
     </div>
     <label>Company name
       <input type="text" name="name" value="<?= e($company['name'] ?? '') ?>" required>
@@ -221,37 +229,38 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
     </label>
 
     <div class="alert alert-info">
-      <strong>WhatsApp connection:</strong>
-      each WhatsApp number has its own provider config and Bearer token, so
-      the connection lives per-channel — not here. Manage numbers at
-      <a href="/admin/channels.php"><strong>Admin → Channels</strong></a>.
-      Test send + webhook URLs are also on that page, per channel.
+      <strong>WhatsApp numbers:</strong>
+      each number is connected on its own, so you'll find them on the
+      <a href="/admin/channels.php"><strong>Channels</strong></a> page,
+      along with a test send for each one.
+    </div>
     </div>
 
-    <h2>Operational alerts</h2>
+    <div class="settings-panel" data-settings-tab="alerts">
+
+    <h2>Alerts</h2>
     <p class="muted small">
-      Get an email when outbound sends start failing in bulk — usually means
-      a channel that's disconnected on the bridge, an expired token, or upstream downtime.
+      Get an email when many replies fail to send. That usually means a
+      WhatsApp number has disconnected or its access has expired.
     </p>
     <label class="check-row">
       <input type="checkbox" name="alert_failed_sends_enabled" value="1"
              <?= !empty($company['alert_failed_sends_enabled']) ? 'checked' : '' ?>>
-      <span><strong>Email me when outbound sends fail in bulk</strong></span>
+      <span><strong>Email me when many replies fail to send</strong></span>
     </label>
-    <label>Threshold <small class="muted">(N failures in 10 min triggers one alert; min 1)</small>
+    <label>Alert after this many failed sends in 10 minutes
       <input type="number" name="alert_failed_sends_threshold" min="1" max="999"
              value="<?= (int)($company['alert_failed_sends_threshold'] ?? 5) ?>">
     </label>
-    <label>Recipient email <small class="muted">(leave blank to send to all Workspace Admins)</small>
+    <label>Send alerts to <small class="muted">(leave blank to email every workspace admin)</small>
       <input type="email" name="alert_email"
              value="<?= e((string)($company['alert_email'] ?? '')) ?>"
              placeholder="ops@yourcompany.com">
     </label>
-    <label>WhatsApp DM escalation phone
+    <label>Also alert this WhatsApp number
       <small class="muted">
-        Optional. When a channel goes stuck, we send a WhatsApp DM to this
-        number from one of your own working channels (never from a
-        different workspace's). Digits only, with or without a leading +.
+        Optional. If a number stops working, we message this phone from one
+        of your other working numbers. Digits only, with or without a leading +.
       </small>
       <input type="tel" name="admin_alert_phone"
              value="<?= e((string)($company['admin_alert_phone'] ?? '')) ?>"
@@ -259,13 +268,15 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
              pattern="[+\d\s]*">
     </label>
     <div class="alert alert-info">
-      Alerts run via cron every 5 minutes. Same workspace gets at most one
-      alert per 30 minutes (cooldown) so a sustained outage doesn't spam you.
-      See <a href="/docs/CRON.md" target="_blank">CRON setup</a> if you
-      haven't installed the cron job yet.
+      We check every 5 minutes and send at most one alert every 30 minutes,
+      so a long outage doesn't flood your inbox. This needs the scheduled
+      tasks on the <a href="#jobs" data-tab-link="jobs">Scheduled tasks</a> tab.
+    </div>
     </div>
 
-    <h2>Storage &amp; media retention</h2>
+    <div class="settings-panel" data-settings-tab="storage">
+
+    <h2>Storage</h2>
     <p class="muted small">
       Photos, videos, PDFs and stickers customers send are downloaded to your
       server so agents can view them without hitting WhatsApp every time. This
@@ -311,7 +322,7 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
              min="7" max="3650"
              data-current="<?= (int)($company['media_retention_days'] ?? 90) ?>"
              value="<?= (int)($company['media_retention_days'] ?? 90) ?>">
-      <small class="muted">Files older than this get swept nightly by <code>cron/cleanup_media.php</code>. Minimum 7 days. The chat view shows "media expired" once a file is cleaned. <strong>Decreasing this value permanently deletes older files on the next nightly sweep.</strong></small>
+      <small class="muted">Files older than this are deleted each night. Minimum 7 days. The chat view shows "media expired" once a file is cleaned. <strong>Decreasing this value permanently deletes older files on the next nightly sweep.</strong></small>
     </label>
     <script>
       // Warn the operator if they decrease the retention window - the
@@ -338,19 +349,20 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
       })();
     </script>
 
-    <label>Max inbound media size (KB)
+    <label>Largest file to keep (KB)
       <input type="number" name="media_max_kb" min="64" max="102400"
              value="<?= (int)($company['media_max_kb'] ?? 10240) ?>">
       <small class="muted">Any single incoming file larger than this is dropped without being saved (10240 = 10 MB, 51200 = 50 MB).</small>
     </label>
+    </div>
 
     <button class="btn btn-primary" type="submit">Save settings</button>
   </form>
 </div>
-<div class="card" id="security-tokens" style="margin-top:20px;">
-  <h2 style="margin-top:0;">🔐 Security tokens</h2>
-  <p class="muted small" style="margin-top:0;">
-    The <code>webhook_verify_token</code> is used to HMAC-sign media URLs sent to gateway providers and to verify inbound webhook calls.
+<div class="card settings-panel mt-20" id="security-tokens" data-settings-tab="security">
+  <h2 class="mt-0"><?= ui_icon('lock') ?> Security key</h2>
+  <p class="muted small mt-0">
+    This secret key proves that incoming WhatsApp messages really come from your provider, and protects the photo and file links we send out.
   </p>
 
   <?php
@@ -362,39 +374,39 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
   ?>
 
   <?php if ($tokLen > 0): ?>
-    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:12px 0;">
-      <span style="display:inline-block; padding:4px 10px; border-radius:12px; background:#e6f7ea; color:#1a7f37; font-weight:600; font-size:13px;">
-        ✓ Token set
+    <div class="token-row">
+      <span class="status-pill status-pill-ok">
+        <?= ui_icon('check', 14) ?> Key set
       </span>
-      <code style="background:#f4f6f8; padding:4px 8px; border-radius:4px; font-family:monospace; font-size:13px;"><?= e(substr($tokVal, 0, 8)) ?>&hellip;<?= e(substr($tokVal, -4)) ?></code>
-      <form method="post" style="display:inline; margin:0;" onsubmit="return confirm('Rotate the webhook_verify_token? Any pre-signed media URLs currently in flight will be invalidated.');">
+      <code class="token-preview"><?= e(substr($tokVal, 0, 8)) ?>&hellip;<?= e(substr($tokVal, -4)) ?></code>
+      <form method="post" action="#security" class="inline-form" onsubmit="return confirm('Replace the security key? Photo and file links already sent out will stop working.');">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="regenerate_token">
-        <button class="btn" type="submit">🔄 Rotate</button>
+        <button class="btn" type="submit">Replace key</button>
       </form>
     </div>
   <?php else: ?>
-    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:12px 0;">
-      <span style="display:inline-block; padding:4px 10px; border-radius:12px; background:#fdecea; color:#b3261e; font-weight:600; font-size:13px;">
-        ⚠ Not set — required for broadcast media
+    <div class="token-row">
+      <span class="status-pill status-pill-bad">
+        <?= ui_icon('alert', 14) ?> Not set: broadcasts with photos or files need it
       </span>
-      <form method="post" style="display:inline; margin:0;">
+      <form method="post" action="#security" class="inline-form">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="regenerate_token">
-        <button class="btn btn-primary" type="submit" style="background:#1a7f37; border-color:#1a7f37;">⚡ Generate token</button>
+        <button class="btn btn-primary" type="submit">Create key</button>
       </form>
     </div>
   <?php endif; ?>
 
-  <p class="muted small" style="margin:0;">
-    Rotating invalidates any pre-signed URLs currently in flight. Only rotate if the token was leaked, or if you've never generated one.
+  <p class="muted small m-0">
+    Replacing the key stops links already sent out from working. Only replace it if you think someone else has seen it.
   </p>
 </div>
 
-<div class="card" id="background-jobs" style="margin-top:20px;">
-  <h2 style="margin-top:0;">🕐 Background jobs</h2>
-  <p class="muted small" style="margin-top:0;">
-    These are scheduled tasks that run on the server. If a job's "Last run" is older than expected, ask your ops team to check the crontab.
+<div class="card settings-panel mt-20" id="background-jobs" data-settings-tab="jobs">
+  <h2 class="mt-0"><?= ui_icon('clock') ?> Scheduled tasks</h2>
+  <p class="muted small mt-0">
+    These run on the server by themselves. If one shows Overdue or Never, ask whoever runs your server to check its schedule (crontab).
   </p>
 
   <?php
@@ -428,10 +440,10 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
         $ts  = (int)strtotime((string)$lastRun);
         $age = $now - $ts;
         if ($age > 2 * (int)$job['cadence_s']) {
-          $job['status_label'] = '⚠ Overdue';
+          $job['status_label'] = 'Overdue';
           $job['status_color'] = '#b3261e';
         } else {
-          $job['status_label'] = '✓ Running';
+          $job['status_label'] = 'Running';
           $job['status_color'] = '#1a7f37';
         }
         $job['last_run_label'] = fmt_dt((string)$lastRun);
@@ -441,41 +453,40 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
     unset($job);
   ?>
 
-  <div style="overflow-x:auto;">
-    <table style="width:100%; border-collapse:collapse; margin:12px 0; font-size:14px;">
+  <div class="table-scroll">
+    <table class="jobs-table">
       <thead>
-        <tr style="text-align:left; border-bottom:2px solid #e5e7eb;">
-          <th style="padding:8px 10px;">Job</th>
-          <th style="padding:8px 10px;">Purpose</th>
-          <th style="padding:8px 10px;">Expected cadence</th>
-          <th style="padding:8px 10px;">Last run</th>
-          <th style="padding:8px 10px;">Status</th>
+        <tr>
+          <th>Task</th>
+          <th>What it does</th>
+          <th>How often</th>
+          <th>Last run</th>
+          <th>Status</th>
         </tr>
       </thead>
       <tbody>
         <?php foreach ($jobs as $j): ?>
-          <tr style="border-bottom:1px solid #f1f2f4;">
-            <td style="padding:8px 10px;"><strong><?= e($j['label']) ?></strong></td>
-            <td style="padding:8px 10px;"><?= e($j['purpose']) ?></td>
-            <td style="padding:8px 10px;"><?= e($j['cadence_label']) ?></td>
-            <td style="padding:8px 10px; color:<?= e($j['last_run_color']) ?>;"><?= e($j['last_run_label']) ?></td>
-            <td style="padding:8px 10px; color:<?= e($j['status_color']) ?>; font-weight:600;"><?= e($j['status_label']) ?></td>
+          <tr>
+            <td><strong><?= e($j['label']) ?></strong></td>
+            <td><?= e($j['purpose']) ?></td>
+            <td><?= e($j['cadence_label']) ?></td>
+            <td style="color:<?= e($j['last_run_color']) ?>;"><?= e($j['last_run_label']) ?></td>
+            <td class="fw-600" style="color:<?= e($j['status_color']) ?>;"><?= e($j['status_label']) ?></td>
           </tr>
         <?php endforeach; ?>
       </tbody>
     </table>
   </div>
 
-  <h3 style="margin:16px 0 6px; font-size:15px;">Install commands</h3>
-  <p class="muted small" style="margin:0 0 6px;">Copy the block below into <code>www-data</code>'s crontab.</p>
-  <div style="position:relative;">
-    <pre id="cron-install-block" style="background:#0f172a; color:#e2e8f0; padding:12px 14px; border-radius:6px; overflow-x:auto; font-family:monospace; font-size:13px; line-height:1.5; margin:0;"># Add to www-data's crontab (sudo -u www-data crontab -e):
+  <h3 class="jobs-install-title">Setup for your server admin</h3>
+  <p class="muted small jobs-install-note">Copy the block below into the web server user's crontab.</p>
+  <div class="code-copy">
+    <pre id="cron-install-block" class="code-block"># Add to www-data's crontab (sudo -u www-data crontab -e):
 * * * * *  php /var/www/aiserve/cron/process_broadcasts.php &gt;/dev/null 2&gt;&amp;1
 17 * * * *  php /var/www/aiserve/cron/sync_qa_sheets.php &gt;/dev/null 2&gt;&amp;1
 45 3 * * *  php /var/www/aiserve/cron/detect_coverage_gaps.php &gt;/dev/null 2&gt;&amp;1
 # (add others as needed)</pre>
-    <button type="button" id="copy-cron-btn"
-            style="position:absolute; top:8px; right:8px; padding:4px 10px; font-size:12px; border:1px solid #334155; background:#1e293b; color:#e2e8f0; border-radius:4px; cursor:pointer;">
+    <button type="button" id="copy-cron-btn" class="code-copy-btn">
       Copy
     </button>
   </div>
@@ -511,5 +522,57 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
     })();
   </script>
 </div>
+
+<script>
+  // Settings tabs: show one section at a time. Without JS every section
+  // stays visible, as before.
+  (function () {
+    var nav = document.getElementById('settings-tabs');
+    var panels = document.querySelectorAll('.settings-panel[data-settings-tab]');
+    if (!nav || !panels.length) return;
+    var formCard = document.getElementById('settings-form-card');
+    var links = nav.querySelectorAll('a[data-tab]');
+    var formTabs = ['general', 'alerts', 'storage'];
+    nav.hidden = false;
+    document.body.classList.add('settings-tabbed');
+    function show(tab) {
+      var known = false;
+      links.forEach(function (a) { if (a.dataset.tab === tab) known = true; });
+      if (!known) tab = 'general';
+      panels.forEach(function (p) { p.classList.toggle('is-active', p.dataset.settingsTab === tab); });
+      links.forEach(function (a) {
+        var on = a.dataset.tab === tab;
+        a.classList.toggle('is-active', on);
+        if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      });
+      if (formCard) formCard.hidden = formTabs.indexOf(tab) === -1;
+    }
+    function fromHash() { show((location.hash || '#general').slice(1)); }
+    links.forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        history.replaceState(null, '', '#' + a.dataset.tab);
+        show(a.dataset.tab);
+      });
+    });
+    document.querySelectorAll('[data-tab-link]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        history.replaceState(null, '', '#' + a.dataset.tabLink);
+        show(a.dataset.tabLink);
+      });
+    });
+    // If the browser blocks a save because a field on another tab is
+    // invalid, jump to that tab so the person can see the problem.
+    if (formCard) {
+      formCard.addEventListener('invalid', function (e) {
+        var panel = e.target.closest('.settings-panel');
+        if (panel && !panel.classList.contains('is-active')) show(panel.dataset.settingsTab);
+      }, true);
+    }
+    window.addEventListener('hashchange', fromHash);
+    fromHash();
+  })();
+</script>
 
 <?php layout_end(); ?>

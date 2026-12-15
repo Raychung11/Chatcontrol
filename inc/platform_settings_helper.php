@@ -29,6 +29,9 @@ function platform_settings_save(PDO $db, array $fields, string $logAction, int $
             $f = (float)$raw;
             $raw = (abs($f - round($f)) < 0.005) ? (string)(int)round($f) : (string)$f;
         }
+        if ($type === 'select' && !array_key_exists($raw, (array)($meta['options'] ?? []))) {
+            return ['msg' => '', 'err' => $meta['label'] . ': pick one of the listed options.'];
+        }
         if ($type === 'email' && $raw !== '' && !filter_var($raw, FILTER_VALIDATE_EMAIL)) {
             return ['msg' => '', 'err' => $meta['label'] . ' must be a valid email address.'];
         }

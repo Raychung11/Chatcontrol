@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc/auth.php';
 require_once __DIR__ . '/inc/cookie_notice.php';
+require_once __DIR__ . '/inc/public_trust.php';
 
 $year = date('Y');
 $p    = pricing_get();
@@ -27,7 +28,7 @@ $seoBase = defined('APP_BASE_URL') && APP_BASE_URL !== ''
     ? rtrim((string)APP_BASE_URL, '/')
     : ((!empty($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'inbox.aiserve.my'));
 $seoTitle = 'Pricing · ' . APP_NAME . ' — WhatsApp inbox for Malaysian SMEs';
-$seoDesc  = 'Simple pricing for Malaysian teams: per-seat plans, team bundle with a big discount, plus a free tier. Broadcast + F&B ordering + AI drafts all included. No lock-in, cancel any month.';
+$seoDesc  = 'Simple pricing for Malaysian teams: free to set up, per-seat plans from ' . $starterPrice . ' a month once you go live, team bundle with a big discount. Broadcast + F&B ordering + AI drafts all included. No lock-in, cancel any month.';
 $seoOgImg = $seoBase . '/assets/img/og-cover.png';
 ?><!doctype html>
 <html lang="en">
@@ -245,11 +246,11 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
     </div>
     <div class="feature-card">
       <h3>What about AI cost?</h3>
-      <p>Every workspace brings its own Anthropic API key. You pay Anthropic at cost — typically a few sen per AI-drafted reply. We don't mark it up.</p>
+      <p><?= e(public_ai_cost_text('long')) ?></p>
     </div>
     <div class="feature-card">
-      <h3>Is there a free trial?</h3>
-      <p>You can create a workspace and explore the product. We bill you once you connect a live WhatsApp number and start replying to real customers.</p>
+      <h3>Is it free?</h3>
+      <p>Setting up is free: create a workspace and explore the product. There's no free plan for the inbox itself. We start billing your plan (from <?= e($starterPrice) ?> <?= e($per) ?>) once you connect a live WhatsApp number and start replying to real customers. Broadcast has a free monthly allowance on every plan.</p>
     </div>
     <div class="feature-card">
       <h3>How do I pay?</h3>
@@ -282,8 +283,10 @@ $seoOgImg = $seoBase . '/assets/img/og-cover.png';
     <span class="dot">·</span>
     <a href="/refund.php">Refunds</a>
   </div>
+  <?php public_contact_footer(); ?>
 </footer>
 
+<?php public_whatsapp_button(); ?>
 <?php cookie_notice(); ?>
 <script src="<?= e(asset_url('/assets/js/pwa.js')) ?>" defer></script>
 </body>

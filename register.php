@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc/auth.php';
 require_once __DIR__ . '/inc/cookie_notice.php';
+require_once __DIR__ . '/inc/public_trust.php';
 
 aiserve_start_session();
 
@@ -10,8 +11,10 @@ if (current_user()) {
 
 $err = '';
 // Allow ?plan=starter|growth|enterprise to preselect from the pricing page.
-$prePlan = (string)($_GET['plan'] ?? 'growth');
-if (!in_array($prePlan, ['starter','growth','enterprise'], true)) $prePlan = 'growth';
+// With no ?plan= nothing is pre-ticked: the visitor chooses, or leaves it
+// and starts on Starter (the cheapest plan). Billing only starts at go-live.
+$prePlan = (string)($_GET['plan'] ?? '');
+if (!in_array($prePlan, ['starter','growth','enterprise'], true)) $prePlan = '';
 $old = [
     'company' => '',
     'slug'    => '',
@@ -29,8 +32,10 @@ if (is_post()) {
     $old['email']   = trim((string)($_POST['admin_email']  ?? ''));
     $password       = (string)($_POST['password']           ?? '');
     $confirm        = (string)($_POST['password_confirm']   ?? '');
-    $old['plan']    = in_array(($_POST['plan'] ?? 'growth'), ['starter','growth','enterprise'], true)
-                    ? (string)$_POST['plan'] : 'growth';
+    $old['plan']    = in_array(($_POST['plan'] ?? ''), ['starter','growth','enterprise'], true)
+                    ? (string)$_POST['plan'] : '';
+    // Not chosen yet: start on Starter. They can change plan any time.
+    $plan           = $old['plan'] !== '' ? $old['plan'] : 'starter';
 
     $accepted = !empty($_POST['accept_terms']);
 
@@ -75,7 +80,7 @@ if (is_post()) {
                 $stmt->execute([
                     $old['company'],
                     $old['slug'],
-                    $old['plan'],
+                    $plan,
                     bin2hex(random_bytes(16)),
                     APP_TIMEZONE,
                 ]);
@@ -112,7 +117,7 @@ if (is_post()) {
                 $db->commit();
 
                 log_activity($companyId, $userId, 'company_registered', 'company', $companyId,
-                    'Workspace ' . $old['slug'] . ' created with plan=' . $old['plan']);
+                    'Workspace ' . $old['slug'] . ' created with plan=' . $plan);
                 log_activity($companyId, $userId, 'legal_accepted', 'company', $companyId,
                     'Terms+Privacy+Disclaimer accepted from ip=' . client_ip());
 
@@ -147,7 +152,7 @@ if (is_post()) {
       <span class="brand-text">AiServe Inbox</span>
     </div>
     <h1>Create your workspace</h1>
-    <p class="muted">Pick a plan, invite your team, start replying on WhatsApp. See <a href="/pricing.php" target="_blank">full pricing</a>.</p>
+    <p class="muted">Setting up is free. You only start paying for a plan once you connect a live WhatsApp number. See <a href="/pricing.php" target="_blank">full pricing</a>.</p>
 
     <?php if ($err): ?>
       <div class="alert alert-error"><?= e($err) ?></div>
@@ -193,6 +198,7 @@ if (is_post()) {
       ?>
       <fieldset class="plan-pick">
         <legend>Plan <small class="muted">(<a href="/pricing.php" target="_blank">full pricing details</a>)</small></legend>
+        <p class="muted small" style="margin:0 0 6px;">Not sure yet? Leave this and we'll start you on Starter. You can change plan any time, and nothing is billed until you go live.</p>
         <label class="plan-radio">
           <input type="radio" name="plan" value="starter" <?= $old['plan'] === 'starter' ? 'checked' : '' ?>>
           <span>

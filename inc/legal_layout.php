@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/public_trust.php';
 require_once __DIR__ . '/cookie_notice.php';
 
 function legal_page_start(string $title, string $lastUpdated = ''): void
@@ -75,8 +76,10 @@ function legal_page_end(): void
     <span class="dot">·</span>
     <a href="/login.php">Sign in</a>
   </div>
+  <?php if (function_exists('public_contact_footer')) public_contact_footer(); ?>
 </footer>
 
+<?php if (function_exists('public_whatsapp_button')) public_whatsapp_button(); ?>
 <?php cookie_notice(); ?>
 <script src="<?= e(asset_url('/assets/js/pwa.js')) ?>" defer></script>
 </body>

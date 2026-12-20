@@ -57,6 +57,16 @@ $base = defined('APP_BASE_URL') && APP_BASE_URL !== ''
     ? rtrim((string)APP_BASE_URL, '/')
     : ((!empty($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? ''));
 
+// relative_time() returns "5m"/"3h"/"2d" for recent times but a date
+// ("Aug 25") past a week, so "ago" only fits the short form.
+function ch_ago(?string $dt): string
+{
+    $r = relative_time($dt);
+    if ($r === '') return '';
+    if ($r === 'now') return 'just now';
+    return preg_match('/^\d+[smhd]$/', $r) ? $r . ' ago' : 'on ' . $r;
+}
+
 layout_start($current_user, '🩺 Channels health', 'channels_health');
 ?>
 <style>
@@ -82,7 +92,6 @@ layout_start($current_user, '🩺 Channels health', 'channels_health');
 
 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
   <div>
-    <h1 style="margin:0;">🩺 Channels health</h1>
     <div class="muted small">
       When was each channel last active? Use this to spot a WhatsApp gateway that silently stopped delivering.
     </div>
@@ -197,8 +206,8 @@ if ($staleNow):
                 </span>
               <?php endif; ?>
               <div class="muted small" style="margin-top:2px;">
-                <?php if ($probeSince): ?>since <?= e(relative_time($probeSince)) ?> ago<?php endif; ?>
-                <br>probed <?= e(relative_time($probeLast)) ?> ago
+                <?php if ($probeSince): ?>since <?= e(ch_ago($probeSince)) ?><?php endif; ?>
+                <br>probed <?= e(ch_ago($probeLast)) ?>
               </div>
             <?php elseif ($c['provider'] === 'evolution'): ?>
               <span class="muted small">not probed yet</span>
@@ -211,7 +220,7 @@ if ($staleNow):
           <td class="muted small">
             <?= $s['last_in']  ? e(fmt_dt($s['last_in']))  : '—' ?>
             <?php if ($lastInTs): ?>
-              <div><?= e(relative_time((string)$s['last_in'])) ?> ago</div>
+              <div><?= e(ch_ago((string)$s['last_in'])) ?></div>
             <?php endif; ?>
           </td>
           <td class="muted small">

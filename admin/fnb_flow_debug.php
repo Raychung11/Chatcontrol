@@ -289,7 +289,6 @@ layout_start($current_user, 'F&B chat-order debug', 'fnb_flow_debug');
 
 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
   <div>
-    <h1 style="margin:0;">🍜🔍 F&amp;B chat-order debug</h1>
     <div class="muted small">
       Every recent flow instance on a flow with an <code>fnb_create_order</code> node — with the reason each one did or didn't produce an order row.
     </div>

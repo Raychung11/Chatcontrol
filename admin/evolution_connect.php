@@ -337,7 +337,7 @@ $selectedId = (int)($_GET['channel_id'] ?? ($channels[0]['id'] ?? 0));
 $selected   = null;
 foreach ($channels as $c) if ((int)$c['id'] === $selectedId) $selected = $c;
 
-layout_start($current_user, '📱 Pair WhatsApp', 'evolution_connect');
+layout_start($current_user, '📱 Pair WhatsApp (' . bridge_brand() . ')', 'evolution_connect');
 ?>
 <style>
 .ec-shell { max-width: 900px; }
@@ -373,7 +373,6 @@ layout_start($current_user, '📱 Pair WhatsApp', 'evolution_connect');
 </style>
 
 <div class="ec-shell">
-  <h1>📱 Pair WhatsApp <span class="muted small">(<?= e(bridge_brand()) ?>)</span></h1>
   <?php $__evoDefaults = evolution_platform_defaults(); ?>
   <p class="ec-hint">
     Pair a WhatsApp number to one of your <?= e(bridge_brand()) ?> channels.

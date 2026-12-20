@@ -50,7 +50,7 @@ if (is_post()) {
     $action = (string)($_POST['action'] ?? '');
 
     if (!$webChatChannel) {
-        $err = 'This workspace has no active web-chat channel. Open Channels → add a Web chat channel first.';
+        $err = 'This workspace has no active web-chat channel. Open Website chat widget → create a web chat channel first.';
     } elseif ($action === 'create') {
         $label    = trim((string)($_POST['label']        ?? ''));
         $tableNum = (int)($_POST['table_number'] ?? 0);
@@ -191,7 +191,7 @@ $baseUrl = defined('APP_BASE_URL') && APP_BASE_URL !== ''
     <div class="alert alert-warning">
       This workspace has no active web-chat channel yet. Cards need one to land customers in.
       <?php if (($current_user['role'] ?? '') === 'super_admin'): ?>
-        <a href="/admin/channels.php">Set up a Web chat channel →</a>
+        <a href="/admin/webchat.php">Set up a Web chat channel →</a>
       <?php else: ?>
         Ask your workspace owner to set up a Web chat channel.
       <?php endif; ?>

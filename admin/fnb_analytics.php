@@ -476,7 +476,19 @@ layout_start($current_user, 'F&B analytics', 'fnb_analytics');
   <?php
     $trendMax = 0;
     foreach ($trendPoints as $tp) $trendMax = max($trendMax, $tp['revenue']);
-    if ($trendMax <= 0) $trendMax = 1;
+    // Round the top of the axis up to a "nice" value that splits into 4
+    // whole-number ticks (e.g. 4, 8, 20, 40, 100...). Without this a small
+    // or empty max gave repeated labels like "RM 0, RM 0, RM 1".
+    if ($trendMax <= 0) {
+        $trendMax = 4;
+    } else {
+        $mag  = 10 ** floor(log10($trendMax));
+        $nice = $mag;
+        foreach ([1, 2, 4, 5, 8, 10] as $mult) {
+            if ($mult * $mag >= $trendMax) { $nice = $mult * $mag; break; }
+        }
+        $trendMax = max(4, (int)ceil($nice / 4) * 4);
+    }
     $svgW = 800; $svgH = 220;
     $padL = 48; $padR = 12; $padT = 12; $padB = 32;
     $plotW = $svgW - $padL - $padR;

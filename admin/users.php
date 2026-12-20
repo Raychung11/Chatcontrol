@@ -57,16 +57,19 @@ $per       = $pp['period_label'];
 $currentCost = match ($plan) {
     'growth'     => $pp['bundle_price'],
     'enterprise' => $pp['bundle_price'] + max(0, $seatUsed - $pp['bundle_seats']) * $pp['extra_seat_price'],
-    default      => $pp['per_seat'] * $seatUsed, // starter or unknown
+    // Starter is a flat package (starter_seats x per_seat), the same price
+    // the public pricing page and the Workspaces list show.
+    default      => $pp['starter_price'], // starter or unknown
 };
 // What does adding the next seat actually add to the bill?
-// - Starter: each seat is per-seat, so + per_seat (until limit hit, then upgrade required)
+// - Starter: seats are included in the flat package until the limit,
+//   then an upgrade is required
 // - Growth: bundle is flat - extra seats inside the bundle cost 0
 // - Enterprise: every seat above bundle_seats adds extra_seat_price
 $nextSeatCost = match ($plan) {
     'growth'     => 0.0,
     'enterprise' => $pp['extra_seat_price'],
-    default      => $pp['per_seat'],
+    default      => 0.0,
 };
 
 // Suggest the cheapest plan that fits seatUsed + 1.
@@ -107,7 +110,7 @@ layout_start($current_user, 'Users', 'users');
       · <strong><?= e(fmt_price($currentCost, $cur)) ?> <?= e($per) ?></strong>
       <span class="muted">
         <?php if ($plan === 'starter'): ?>
-          (<?= (int)$seatUsed ?> seats × <?= e(fmt_price($pp['per_seat'], $cur)) ?>)
+          (<?= (int)$pp['starter_seats'] ?> seats × <?= e(fmt_price($pp['per_seat'], $cur)) ?>, flat)
         <?php elseif ($plan === 'growth'): ?>
           (<?= (int)$pp['bundle_seats'] ?>-seat bundle, flat)
         <?php else: ?>
@@ -121,10 +124,11 @@ layout_start($current_user, 'Users', 'users');
         <strong>Upgrade to <?= e(ucfirst($nextPlan)) ?></strong> ·
         <strong><?= e(fmt_price($nextPlanCost, $cur)) ?> <?= e($per) ?></strong>
         <span class="muted">(+<?= e(fmt_price($nextPlanCost - $currentCost, $cur)) ?>)</span>
-      <?php elseif ($plan === 'growth'): ?>
+      <?php elseif ($plan === 'growth' || $plan === 'starter'): ?>
+        <?php $__incl = $plan === 'growth' ? (int)$pp['bundle_seats'] : (int)$pp['starter_seats']; ?>
         <span class="muted">Next seat:</span>
         <strong>included</strong>
-        <span class="muted">(<?= (int)($pp['bundle_seats'] - $seatUsed) ?> seats left in bundle)</span>
+        <span class="muted">(<?= max(0, $__incl - (int)$seatUsed) ?> seats left in plan)</span>
       <?php else: ?>
         <span class="muted">Next seat:</span>
         <strong>+<?= e(fmt_price($nextSeatCost, $cur)) ?></strong>

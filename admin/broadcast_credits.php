@@ -33,6 +33,20 @@ if (is_impersonating()) {
 $db       = aiserve_db();
 $currency = platform_setting('pricing_currency', 'RM');
 
+// The broadcast_credits table comes from sql/migration_phase54.sql. On a
+// server where that migration never ran, every query below threw and the
+// page came out blank. Show what to do instead.
+try {
+    $db->query('SELECT 1 FROM broadcast_credits LIMIT 1');
+} catch (Throwable $e) {
+    error_log('[AiServe broadcast_credits] ' . $e->getMessage());
+    layout_start($current_user, 'Broadcast credits', 'broadcast_credits');
+    echo '<div class="alert alert-error">The broadcast credits table is missing on this server. '
+       . 'Run <code>sql/migration_phase54.sql</code> against the app database, then reload this page.</div>';
+    layout_end();
+    exit;
+}
+
 // -------------------- Which workspace are we scoping to? --------------------
 $scopeCompanyId = (int)($_GET['company_id'] ?? 0);
 $scopeCompany   = null;
@@ -241,7 +255,6 @@ layout_start($current_user, 'Broadcast credits', 'broadcast_credits');
 
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
   <div>
-    <h1 style="margin:0;">🎁 Broadcast credits</h1>
     <div class="muted small">Manual top-ups granted on top of a workspace's plan quota — audit trail below.</div>
   </div>
   <div style="display:flex; gap:8px;">

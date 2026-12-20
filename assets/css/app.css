@@ -341,7 +341,8 @@ body.impersonating .app-shell { border-top: 0; }
 .inline-form select,
 .inbox-search input,
 .inbox-search select,
-input[type="text"], input[type="email"], input[type="password"], input[type="search"], textarea, select {
+input[type="text"], input[type="email"], input[type="password"], input[type="search"],
+input[type="number"], input[type="url"], input[type="tel"], input[type="date"], textarea, select {
   font: inherit; padding: 8px 10px; border: 1px solid var(--c-border); border-radius: 6px;
   background: #fff; color: var(--c-text);
 }
@@ -1236,7 +1237,8 @@ body.img-lightbox-locked { overflow: hidden; touch-action: none; }
   .btn { padding: 9px 14px; }
   .btn-sm { padding: 7px 12px; }
   input[type="text"], input[type="email"], input[type="password"],
-  input[type="search"], textarea, select {
+  input[type="search"], input[type="number"], input[type="url"],
+  input[type="tel"], input[type="date"], textarea, select {
     font-size: 16px;     /* stops iOS Safari from zooming on focus */
   }
 

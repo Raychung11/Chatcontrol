@@ -58,23 +58,21 @@ function evolution_normalize_wa_id(string $waId): string
  */
 function evolution_addressable_number(array $channel, string $waId): string
 {
-    $normalized = evolution_normalize_wa_id($waId);
-    if ($normalized === '') return $normalized;
-    $companyId = (int)($channel['company_id'] ?? 0);
-    if ($companyId <= 0) return $normalized;
-    try {
-        $stmt = aiserve_db()->prepare(
-            'SELECT wa_lid FROM contacts
-             WHERE company_id = ? AND wa_id = ?
-             LIMIT 1'
-        );
-        $stmt->execute([$companyId, $normalized]);
-        $lid = trim((string)($stmt->fetchColumn() ?: ''));
-        if ($lid !== '') {
-            return $normalized . '@lid';
-        }
-    } catch (Throwable $e) { /* schema drift — assume regular number */ }
-    return $normalized;
+    // A contact's wa_id is either a real phone number (digits) or, for a
+    // LID-only customer whose phone WhatsApp hides, "lid_<lid>".
+    // Only the second kind is addressed as "<lid>@lid". A real phone
+    // number always goes out as plain digits: "<phone>@lid" is not a
+    // LID, so WhatsApp accepts it (SERVER_ACK) and silently drops it.
+    $raw = trim($waId);
+    if (str_starts_with($raw, 'lid_')) {
+        $lid = preg_replace('/[^0-9A-Za-z]/', '', substr($raw, 4)) ?: '';
+        return $lid === '' ? '' : $lid . '@lid';
+    }
+    if (str_ends_with($raw, '@lid')) {
+        $lid = preg_replace('/[^0-9A-Za-z]/', '', explode('@', $raw)[0]) ?: '';
+        return $lid === '' ? '' : $lid . '@lid';
+    }
+    return evolution_normalize_wa_id($raw);
 }
 
 function evolution_base(array $company): string

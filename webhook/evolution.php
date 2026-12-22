@@ -520,10 +520,11 @@ function handle_evolution_message(array $company, array $channel, array $msg, st
     // for an outgoing AI echo, merge it into the real-phone contact so the
     // AI reply shows up in the correct thread.
     $incomingLid = null;
+    // Only a JID that really ends in @lid is a LID. When addressingMode is
+    // "lid" but remoteJid is the phone (@s.whatsapp.net), there is no LID
+    // in the payload; stamping the phone digits as wa_lid made replies go
+    // to "<phone>@lid", which WhatsApp drops without an error.
     if (str_ends_with($remoteJid, '@lid')) {
-        $incomingLid = preg_replace('/[^0-9A-Za-z]/', '', explode('@', $remoteJid)[0]);
-    } elseif ($addressingMode === 'lid' && str_ends_with($remoteJidAlt, '@s.whatsapp.net')) {
-        // Sometimes the LID sits in a separate field; use whatever survives.
         $incomingLid = preg_replace('/[^0-9A-Za-z]/', '', explode('@', $remoteJid)[0]);
     }
     if ($incomingLid) {

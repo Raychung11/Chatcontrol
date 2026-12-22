@@ -24,6 +24,33 @@ function broadcast_normalize_wa(string $raw): string
 }
 
 /**
+ * Recipient key for a contact's stored wa_id. A hidden-ID (LID) contact is
+ * stored as "lid_<lid>" and must keep that prefix so the sender addresses
+ * it as "<lid>@lid"; stripping it to digits would send to a phone number
+ * that doesn't exist. Everything else is normalized to plain digits.
+ */
+function broadcast_recipient_wa(string $raw): string
+{
+    $raw = trim($raw);
+    if (str_starts_with($raw, 'lid_')) {
+        $lid = preg_replace('/[^0-9]/', '', substr($raw, 4)) ?: '';
+        return $lid === '' ? '' : 'lid_' . $lid;
+    }
+    return broadcast_normalize_wa($raw);
+}
+
+/**
+ * Whether a channel can deliver to hidden-ID (LID) contacts. Only the
+ * WhatsApp Bridge (Evolution) addresses them as "<lid>@lid", and that is
+ * confirmed delivering. Cloud API and the Chatbot gateway need the real
+ * phone number, so LID contacts stay excluded there.
+ */
+function broadcast_channel_reaches_lid(array $channel): bool
+{
+    return (string)($channel['provider'] ?? '') === 'evolution';
+}
+
+/**
  * Parse a textarea of pasted numbers (comma, semicolon, newline, space
  * separated) into a deduped list of normalized wa_ids. Drops anything shorter
  * than 8 digits to filter out obvious typos.

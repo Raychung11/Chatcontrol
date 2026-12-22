@@ -131,6 +131,7 @@ if (is_post()) {
     elseif (!$ch)                            $err = 'Pick a channel.';
 
     $waIds = [];
+    $reachesLid = $ch ? broadcast_channel_reaches_lid($ch) : false;
     if (!$err) {
         if ($saved['source'] === 'tag') {
             if ($saved['tag_id'] <= 0) {
@@ -143,23 +144,26 @@ if (is_post()) {
                 // ALSO filter by channel_id so a tag on a channel-A
                 // conversation doesn't leak into a channel-B blast (the
                 // customer may never have opted in on channel B).
-                // Exclude LID (WhatsApp anonymous ID) contacts — their real
-                // phone number is masked by Meta, so the gateway can't
-                // route a broadcast to them. wa_lid IS NOT NULL = LID row.
+                // LID (WhatsApp hidden ID) contacts: the WhatsApp Bridge
+                // reaches them as "<lid>@lid", so they're included there.
+                // Cloud API and the Chatbot gateway need the real phone
+                // number, so LID rows stay excluded on those channels.
+                $lidFilter = $reachesLid ? '' : ' AND (ct.wa_lid IS NULL OR ct.wa_lid = "")';
                 $r = $db->prepare(
                     'SELECT DISTINCT ct.wa_id, ct.display_name
                      FROM conversation_tag_map m
                      JOIN conversations c ON c.id = m.conversation_id
                        AND c.company_id = ? AND c.channel_id = ?
-                     JOIN contacts ct     ON ct.id = c.contact_id     AND ct.company_id = ?
-                                        AND (ct.wa_lid IS NULL OR ct.wa_lid = "")
+                     JOIN contacts ct     ON ct.id = c.contact_id     AND ct.company_id = ?'
+                     . $lidFilter . '
                      JOIN conversation_tags t ON t.id = m.tag_id
                      WHERE m.tag_id = ? AND t.company_id = ?'
                 );
                 $r->execute([$companyId, $saved['channel_id'], $companyId, $saved['tag_id'], $companyId]);
                 foreach ($r->fetchAll() as $row) {
-                    $wa = broadcast_normalize_wa((string)$row['wa_id']);
-                    if (strlen($wa) >= 8) $waIds[$wa] = $row['display_name'] ?: $wa;
+                    $wa = broadcast_recipient_wa((string)$row['wa_id']);
+                    $digits = preg_replace('/[^0-9]/', '', $wa) ?: '';
+                    if (strlen($digits) >= 8) $waIds[$wa] = $row['display_name'] ?: $wa;
                 }
             }
         } else {
@@ -191,21 +195,25 @@ if (is_post()) {
             // typed directly, but the tag-lookup already excludes them.
             // Reported to the operator so 'why did N recipients disappear'
             // is always answerable.
-            $ql = $db->prepare(
-                "SELECT wa_id FROM contacts
-                 WHERE company_id = ? AND wa_id IN ($placeholders)
-                   AND wa_lid IS NOT NULL AND wa_lid != ''"
-            );
-            $ql->execute(array_merge([$companyId], $entered));
-            $lidSet = array_flip(array_map(fn($r) => (string)$r['wa_id'], $ql->fetchAll()));
+            $lidSet = [];
+            if (!$reachesLid) {
+                $ql = $db->prepare(
+                    "SELECT wa_id FROM contacts
+                     WHERE company_id = ? AND wa_id IN ($placeholders)
+                       AND wa_lid IS NOT NULL AND wa_lid != ''"
+                );
+                $ql->execute(array_merge([$companyId], $entered));
+                $lidSet = array_flip(array_map(fn($r) => (string)$r['wa_id'], $ql->fetchAll()));
+            }
 
+            $lidWhere = $reachesLid ? '' : " AND (ct.wa_lid IS NULL OR ct.wa_lid = '')";
             $q = $db->prepare(
                 "SELECT DISTINCT ct.wa_id
                  FROM contacts ct
                  INNER JOIN conversations c
                     ON c.contact_id = ct.id AND c.channel_id = ? AND c.company_id = ?
-                 WHERE ct.company_id = ? AND ct.platform = 'whatsapp'
-                   AND (ct.wa_lid IS NULL OR ct.wa_lid = '')
+                 WHERE ct.company_id = ? AND ct.platform = 'whatsapp'"
+                 . $lidWhere . "
                    AND ct.wa_id IN ($placeholders)"
             );
             $q->execute(array_merge(

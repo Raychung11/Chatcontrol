@@ -220,8 +220,8 @@ $brandColor = '#25D366';
 $palette = ['#16A34A', '#2563EB', '#9333EA', '#F59E0B', '#EA580C', '#0891B2', '#DB2777', '#65A30D'];
 
 // ---- Get started checklist (owners and managers, new workspaces) ----
-// Five setup steps that tick themselves off from real data. The card
-// hides once all five are done, or when the user hides it.
+// Five or six setup steps that tick themselves off from real data. The card
+// hides once all are done, or when the user hides it.
 $setupSteps = [];
 if ($canManageTools) {
     $q = function (string $sql, array $p = []) use ($db): int {
@@ -235,14 +235,25 @@ if ($canManageTools) {
     $channelReady = $q(
         "SELECT COUNT(*) FROM channels WHERE company_id = ? AND status = 'active' AND (
             (provider = 'cloud_api' AND COALESCE(phone_number_id, '') <> '' AND COALESCE(access_token, '') <> '')
-         OR (provider = 'evolution' AND evolution_status = 'connected')
+         OR (provider = 'evolution' AND (evolution_status = 'connected' OR probe_state = 'connected'))
          OR provider NOT IN ('cloud_api', 'evolution'))",
         [$companyId]
     ) > 0 || $q("SELECT COUNT(*) FROM messages WHERE company_id = ? AND direction = 'incoming'", [$companyId]) > 0;
+    // Message templates only matter for WhatsApp Business (Cloud API)
+    // numbers that are actually set up; QR-linked numbers don't use them.
+    $usesTemplates = $q(
+        "SELECT COUNT(*) FROM channels WHERE company_id = ? AND status = 'active'
+           AND provider = 'cloud_api' AND COALESCE(phone_number_id, '') <> '' AND COALESCE(access_token, '') <> ''",
+        [$companyId]
+    ) > 0;
+    $aiRepliesOn = $q(
+        'SELECT COUNT(*) FROM companies WHERE id = ? AND ai_enabled = 1 AND (ai_first_touch = 1 OR ai_always_on = 1)',
+        [$companyId]
+    ) > 0;
     $setupSteps = [
         ['done' => $channelReady,
          'label' => 'Connect your WhatsApp number',
-         'href' => $isOwner ? '/admin/channels.php' : '', 'cta' => 'Connect',
+         'href' => $isOwner ? '/admin/connect_whatsapp.php' : '', 'cta' => 'Connect',
          'note' => $isOwner ? '' : 'The workspace owner can do this.'],
         ['done' => $q("SELECT COUNT(*) FROM users WHERE company_id = ? AND status = 'active'", [$companyId]) > 1,
          'label' => 'Invite a teammate',
@@ -251,13 +262,21 @@ if ($canManageTools) {
         ['done' => $q('SELECT COUNT(*) FROM auto_replies WHERE company_id = ?', [$companyId]) > 0,
          'label' => 'Set a greeting or auto reply',
          'href' => '/admin/auto_replies.php', 'cta' => 'Set up', 'note' => ''],
-        ['done' => $q('SELECT COUNT(*) FROM message_templates WHERE company_id = ?', [$companyId]) > 0,
-         'label' => 'Add message templates',
-         'href' => '/admin/templates.php', 'cta' => 'Add', 'note' => ''],
+        ['done' => $aiRepliesOn,
+         'label' => 'Turn on AI replies',
+         'href' => $isOwner ? '/admin/ai_settings.php' : '', 'cta' => 'Turn on',
+         'note' => $isOwner ? '' : 'The workspace owner can do this.'],
         ['done' => $q("SELECT COUNT(*) FROM messages WHERE company_id = ? AND direction = 'outgoing'", [$companyId]) > 0,
          'label' => 'Send your first message',
          'href' => '/inbox/new_chat.php', 'cta' => 'Try it', 'note' => ''],
     ];
+    if ($usesTemplates) {
+        array_splice($setupSteps, 3, 0, [[
+            'done' => $q('SELECT COUNT(*) FROM message_templates WHERE company_id = ?', [$companyId]) > 0,
+            'label' => 'Add message templates',
+            'href' => '/admin/templates.php', 'cta' => 'Add', 'note' => '',
+        ]]);
+    }
 }
 $setupDone  = count(array_filter($setupSteps, fn($st) => $st['done']));
 $showSetup  = $setupSteps && $setupDone < count($setupSteps);

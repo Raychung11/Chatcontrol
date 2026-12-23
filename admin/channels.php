@@ -67,8 +67,14 @@ layout_start($current_user, 'Channels', 'channels');
 <div class="card">
   <div class="card-head">
     <h2>Channels</h2>
+    <?php if (!$isPlatform): ?>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="/admin/connect_whatsapp.php"><?= ui_icon('plus', 16) ?> Add WhatsApp number</a>
+      </div>
+    <?php endif; ?>
     <?php if ($isPlatform): ?>
       <div class="btn-row">
+        <a class="btn" href="/admin/connect_whatsapp.php"><?= ui_icon('plus', 16) ?> Add WhatsApp number (QR)</a>
         <a class="btn btn-primary" href="/admin/channel_edit.php"><?= ui_icon('plus', 16) ?> New WhatsApp channel</a>
         <a class="btn" href="/admin/channel_connect_meta.php?platform=facebook"
            style="background:#1877F2;color:#fff;border-color:#1877F2;">
@@ -88,7 +94,8 @@ layout_start($current_user, 'Channels', 'channels');
       The <strong>default channel</strong> takes any message we can't match to a
       channel, and sends replies for chats that don't have one yet.
     <?php else: ?>
-      To add a new channel or change a connection, contact your platform administrator.
+      Use <strong>Add WhatsApp number</strong> to link a phone by scanning a QR code.
+      For a WhatsApp Business API number, Facebook or Instagram, contact support.
     <?php endif; ?>
   </p>
 
@@ -126,7 +133,7 @@ layout_start($current_user, 'Channels', 'channels');
       <?php $colSpan = $isPlatform ? 8 : 6; ?>
       <?php if (!$channels): ?>
         <tr><td colspan="<?= $colSpan ?>" class="muted">
-          <?= $isPlatform ? 'No channels yet. Click "New WhatsApp channel" to add one.' : 'No channels yet. Contact your platform administrator to connect a WhatsApp number.' ?>
+          <?= $isPlatform ? 'No channels yet. Click "New WhatsApp channel" to add one.' : 'No channels yet. Click "Add WhatsApp number" to connect one.' ?>
         </td></tr>
       <?php endif; ?>
       <?php foreach ($channels as $c): ?>
@@ -134,6 +141,8 @@ layout_start($current_user, 'Channels', 'channels');
           <td>
             <?php if ($isPlatform): ?>
               <a href="/admin/channel_edit.php?id=<?= (int)$c['id'] ?>"><strong><?= e($c['name']) ?></strong></a>
+            <?php elseif ($c['provider'] === 'evolution' && $c['status'] === 'active'): ?>
+              <a href="/admin/connect_whatsapp.php?channel_id=<?= (int)$c['id'] ?>" title="Show the QR code or check the connection"><strong><?= e($c['name']) ?></strong></a>
             <?php else: ?>
               <strong><?= e($c['name']) ?></strong>
             <?php endif; ?>

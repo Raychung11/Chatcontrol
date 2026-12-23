@@ -1870,6 +1870,23 @@ a { color: var(--color-action); }
 .fw-600 { font-weight: 600; }
 .flex-1 { flex: 1; min-width: 0; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---- Connect WhatsApp (self-serve QR) ---- */
+.cw-shell { max-width: 720px; display: grid; gap: 16px; }
+.cw-add { display: grid; gap: 12px; max-width: 420px; }
+.cw-state { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; }
+.cw-state.is-on { background: #dcfce7; color: #166534; }
+.cw-howto { margin: 0 0 14px 20px; padding: 0; line-height: 1.8; }
+.cw-qr { display: flex; align-items: center; justify-content: center; width: 280px; height: 280px; max-width: 100%;
+  border: 1px solid var(--c-border, #e3e8ee); border-radius: 12px; background: #fff; margin-bottom: 10px; }
+.cw-qr img { width: 260px; height: 260px; max-width: 100%; }
+.cw-qr-wait { color: var(--c-muted, #64748b); font-size: 14px; padding: 16px; text-align: center; }
+.cw-list { list-style: none; margin: 0; padding: 0; }
+.cw-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--c-border, #e3e8ee); flex-wrap: wrap; }
+.cw-list li:first-child { border-top: 0; }
+.cw-name { flex: 1; min-width: 160px; display: flex; flex-direction: column; }
+.cw-dot { width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; flex: none; }
+.cw-dot.is-on { background: #16a34a; }
 .btn-block { display: flex; width: 100%; }
 .inline-form { display: inline; margin: 0; }
 .table-scroll { overflow-x: auto; }

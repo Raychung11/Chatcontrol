@@ -160,6 +160,9 @@ $dstmt = $db->prepare('SELECT id, name FROM departments WHERE company_id = ? AND
 $dstmt->execute([$companyId]);
 $departments = $dstmt->fetchAll();
 
+// Server cron status and setup are for the platform's own admins, not
+// workspace owners.
+$showJobs = is_platform_admin();
 layout_start($current_user, 'Workspace settings', 'settings', $company['brand_color'] ?? '#25D366');
 ?>
 <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
@@ -169,7 +172,7 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
   <a href="#alerts" data-tab="alerts">Alerts</a>
   <a href="#storage" data-tab="storage">Storage</a>
   <a href="#security" data-tab="security">Security</a>
-  <a href="#jobs" data-tab="jobs">Scheduled tasks</a>
+  <?php if ($showJobs): ?><a href="#jobs" data-tab="jobs">Scheduled tasks</a><?php endif; ?>
 </nav>
 <div class="card" id="settings-form-card">
 
@@ -269,8 +272,8 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
     </label>
     <div class="alert alert-info">
       We check every 5 minutes and send at most one alert every 30 minutes,
-      so a long outage doesn't flood your inbox. This needs the scheduled
-      tasks on the <a href="#jobs" data-tab-link="jobs">Scheduled tasks</a> tab.
+      so a long outage doesn't flood your inbox.<?php if ($showJobs): ?> This needs the scheduled
+      tasks on the <a href="#jobs" data-tab-link="jobs">Scheduled tasks</a> tab.<?php endif; ?>
     </div>
     </div>
 
@@ -403,6 +406,7 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
   </p>
 </div>
 
+<?php if ($showJobs): ?>
 <div class="card settings-panel mt-20" id="background-jobs" data-settings-tab="jobs">
   <h2 class="mt-0"><?= ui_icon('clock') ?> Scheduled tasks</h2>
   <p class="muted small mt-0">
@@ -522,6 +526,7 @@ layout_start($current_user, 'Workspace settings', 'settings', $company['brand_co
     })();
   </script>
 </div>
+<?php endif; /* $showJobs */ ?>
 
 <script>
   // Settings tabs: show one section at a time. Without JS every section

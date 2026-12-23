@@ -80,7 +80,7 @@ $sb_groups = [
     'messaging' => ['templates', 'saved_replies', 'auto_replies', 'broadcasts', 'broadcast_preflight', 'flows', 'knowledge', 'products', 'kb_coverage', 'tags',
                     'ai_persona_wizard', 'ai_persona_ab'],
     'reports'   => ['reports', 'topics', 'ai_usage'],
-    'workspace' => ['channels', 'channels_health', 'webchat', 'nfc_cards', 'users', 'departments', 'branches', 'routing', 'whatsapp_pair'],
+    'workspace' => ['connect_whatsapp', 'channels', 'channels_health', 'webchat', 'nfc_cards', 'users', 'departments', 'branches', 'routing', 'whatsapp_pair'],
     'settings'  => ['settings', 'ai_settings', 'plan', 'my_invoices', 'setup_wizard'],
     'fnb'       => ['fnb_orders', 'fnb_menu', 'fnb_analytics', 'fnb_flow_debug'],
     'platform'  => ['workspaces', 'ai_billing', 'invoices',
@@ -172,6 +172,7 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
     <details class="nav-group" data-group="workspace"<?= $sb_openGroup('workspace') ?>>
       <summary><?= ui_icon('building') ?> Workspace</summary>
       <?php if ($sb_isOwner): ?>
+      <a href="/admin/connect_whatsapp.php" class="<?= $active === 'connect_whatsapp' ? 'active' : '' ?>">Connect WhatsApp</a>
       <a href="/admin/channels.php"        class="<?= $active === 'channels'        ? 'active' : '' ?>">Channels</a>
       <?php endif; ?>
       <a href="/admin/channels_health.php" class="<?= $active === 'channels_health' ? 'active' : '' ?>">Channel health</a>

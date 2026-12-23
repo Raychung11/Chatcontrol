@@ -15,6 +15,13 @@ if (is_post()) {
     $autoSuggest  = !empty($_POST['ai_auto_suggest']) ? 1 : 0;
     $firstTouch   = !empty($_POST['ai_first_touch'])  ? 1 : 0;
     $alwaysOn     = !empty($_POST['ai_always_on'])    ? 1 : 0;
+    // One plain choice replaces the two checkboxes. "every" wins over
+    // "first" in inbound_automation_handle(), so they never both need to be on.
+    $replyMode    = (string)($_POST['ai_reply_mode'] ?? '');
+    if (in_array($replyMode, ['off', 'first', 'every'], true)) {
+        $firstTouch = $replyMode === 'first' ? 1 : 0;
+        $alwaysOn   = $replyMode === 'every' ? 1 : 0;
+    }
     $escalation   = trim((string)($_POST['ai_escalation_phrases'] ?? ''));
     $dailyCap     = max(0, (int)($_POST['ai_daily_cap'] ?? 200));
     $model        = trim((string)($_POST['ai_model'] ?? AI_DEFAULT_MODEL)) ?: AI_DEFAULT_MODEL;
@@ -100,7 +107,9 @@ $platformHasKey  = (bool)getenv('ANTHROPIC_API_KEY');
 $showModel       = $isPlatformAdmin;
 $showKeyField    = $isPlatformAdmin || !$platformHasKey;
 
-layout_start($current_user, 'AI Settings', 'ai_settings');
+$replyModeNow = !empty($company['ai_always_on']) ? 'every' : (!empty($company['ai_first_touch']) ? 'first' : 'off');
+
+layout_start($current_user, 'AI assistant', 'ai_settings');
 ?>
 <div class="card">
   <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
@@ -110,20 +119,19 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
   <div class="alert <?= $readyToGo ? 'alert-info' : 'alert-error' ?>"
        style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
     <div>
-      <strong>AI status:</strong>
-      <?= $hasFlag  ? '✓' : '✗' ?> Enable checkbox ticked
-      &nbsp; · &nbsp;
-      <?= $hasKey   ? '✓' : '✗' ?> <?= $showKeyField ? 'Anthropic API key present' : 'AI service connected' ?>
-      <?php if (!$readyToGo): ?>
-        <br><small class="muted">
-          Both must be ✓ before AI can reply.<?= $showKeyField ? ' Save the form after ticking the box and pasting a key.' : ' Tick the box below and save.' ?>
-        </small>
+      <?php if ($readyToGo): ?>
+        <strong>The AI is on.</strong>
+        <br><small class="muted">Press "Check the AI works" to send it a quick test.</small>
+      <?php elseif (!$hasFlag): ?>
+        <strong>The AI is off.</strong>
+        <br><small class="muted">Tick "Turn on the AI" below and save.</small>
       <?php else: ?>
-        <br><small class="muted">Everything looks configured. Click "Test AI connection" to actually reach Anthropic.</small>
+        <strong>The AI isn't connected yet.</strong>
+        <br><small class="muted"><?= $showKeyField ? 'Paste an Anthropic API key below and save.' : 'The AI service isn\'t set up on this server yet. Please contact support.' ?></small>
       <?php endif; ?>
     </div>
     <button type="button" class="btn" id="ai-test-btn" <?= $readyToGo ? '' : 'disabled' ?>>
-      🧪 Test AI connection
+      Check the AI works
     </button>
   </div>
   <p class="small" id="ai-test-status" style="margin: -6px 0 12px 0;"></p>
@@ -131,50 +139,51 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
   <form method="post" class="form-grid">
     <?= csrf_field() ?>
 
-    <h2>AI reply suggestion</h2>
-    <p class="muted small">
-      Agents see a Claude-generated draft reply they can edit before sending.
-      AI never auto-sends — every message still needs an agent (or your auto-reply bot) to send it.
-    </p>
-
+    <h2>Turn on the AI</h2>
     <label class="check-row">
       <input type="checkbox" name="ai_enabled" value="1" <?= !empty($company['ai_enabled']) ? 'checked' : '' ?>>
-      <span><strong>Enable AI suggestions</strong> for this workspace</span>
+      <span><strong>Turn on the AI</strong> for this workspace</span>
     </label>
 
     <label class="check-row">
       <input type="checkbox" name="ai_auto_suggest" value="1" <?= !empty($company['ai_auto_suggest']) ? 'checked' : '' ?>>
-      <span><strong>Auto-suggest</strong> a draft as soon as a customer message arrives (still requires agent to click Send)</span>
+      <span><strong>Write a draft reply</strong> as soon as a customer writes. Your team can edit it and press Send.</span>
     </label>
 
-    <h3>First-touch auto-reply</h3>
+    <h3>When should the AI reply by itself?</h3>
     <p class="muted small">
-      When a NEW customer messages your number, the AI sends them an instant reply
-      (grounded in your Knowledge base) without waiting for a human. After the AI
-      responds once, your agents take over the conversation as normal.
-      <strong>If your provider has its own AI auto-reply enabled, turn theirs off first
-      so customers don't get duplicate replies.</strong>
+      The AI answers from what you put in What AI knows. If your WhatsApp provider has its own
+      auto-reply, turn that off so customers don't get two replies.
     </p>
+    <fieldset class="ai-mode-choice">
+      <legend class="sr-only">When should the AI reply by itself?</legend>
+      <label>
+        <input type="radio" name="ai_reply_mode" value="off" <?= $replyModeNow === 'off' ? 'checked' : '' ?>>
+        <span><strong>Never</strong><small>Your team sends every reply. The AI only writes drafts.</small></span>
+      </label>
+      <label>
+        <input type="radio" name="ai_reply_mode" value="first" <?= $replyModeNow === 'first' ? 'checked' : '' ?>>
+        <span><strong>First message of a new chat</strong><small>New customers get an instant answer, then your team takes over.</small></span>
+      </label>
+      <label>
+        <input type="radio" name="ai_reply_mode" value="every" <?= $replyModeNow === 'every' ? 'checked' : '' ?>>
+        <span><strong>Every message, until someone takes the chat</strong><small>Good for nights and busy hours. The AI stops once a team member is assigned.</small></span>
+      </label>
+    </fieldset>
 
-    <label class="check-row">
-      <input type="checkbox" name="ai_first_touch" value="1" <?= !empty($company['ai_first_touch']) ? 'checked' : '' ?>>
-      <span><strong>Enable first-touch auto-reply</strong> — AI handles only the very first message of each new conversation</span>
-    </label>
-
-    <label>Escalation phrases <small class="muted">(comma-separated)</small>
+    <label>Words that hand the chat to a person <small class="muted">(separate with commas)</small>
       <textarea name="ai_escalation_phrases" rows="3"
                 placeholder="<?= e(AI_DEFAULT_ESCALATION_PHRASES) ?>"><?= e((string)($company['ai_escalation_phrases'] ?? '')) ?></textarea>
       <small class="muted">
-        If a customer's first message contains any of these phrases, auto-reply is
-        skipped and a human handles it. Leave blank to use the built-in default
-        (shown as placeholder above).
+        If a customer writes any of these, the AI doesn't reply and your team handles it.
+        Leave blank to use the list shown in grey.
       </small>
     </label>
 
-    <label>Daily cap <small class="muted">(per workspace, resets at midnight UTC)</small>
+    <label>Most AI replies per day <small class="muted">(the count restarts every night at midnight)</small>
       <input type="number" name="ai_daily_cap" min="0" max="9999" required
              value="<?= (int)($company['ai_daily_cap'] ?? 200) ?>">
-      <small class="muted">Hard ceiling on AI-sent messages per day. Set 0 to disable the cap.</small>
+      <small class="muted">The AI stops replying by itself once it reaches this number. Enter 0 for no limit.</small>
     </label>
 
     <?php
@@ -185,35 +194,21 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
       $cap = (int)($company['ai_daily_cap'] ?? 200);
     ?>
     <div class="alert alert-info">
-      <strong>Today so far:</strong> <?= $todayCount ?> AI-sent message<?= $todayCount === 1 ? '' : 's' ?>
+      <strong>Today so far:</strong> the AI sent <?= $todayCount ?> message<?= $todayCount === 1 ? '' : 's' ?>
       <?php if ($cap > 0): ?>
-        of <?= $cap ?> cap (<?= $cap > 0 ? round($todayCount / $cap * 100) : 0 ?>%).
+        of <?= $cap ?> allowed.
       <?php endif; ?>
     </div>
 
-    <h3>Always-on AI auto-reply</h3>
+    <h3>Opening hours</h3>
     <p class="muted small">
-      AI replies to <strong>every</strong> customer message — not just the first — until an
-      agent assigns themselves to the conversation. Useful for high-volume / off-hours
-      coverage. Same guardrails apply (escalation phrases, daily cap, no reply if a human
-      is already on it).
-    </p>
-    <label class="check-row">
-      <input type="checkbox" name="ai_always_on" value="1" <?= !empty($company['ai_always_on']) ? 'checked' : '' ?>>
-      <span><strong>Enable always-on AI</strong> — AI handles full conversations until an agent takes over</span>
-    </label>
-
-    <h3>Business hours mode</h3>
-    <p class="muted small">
-      When enabled, customers messaging outside business hours get an instant templated
-      reply ("we're closed") and the conversation is marked Pending for tomorrow. Inside
-      business hours, normal AI / agent flow runs. Off-hours mode takes precedence over
-      always-on AI — at night the templated message goes out, not an AI reply.
+      Outside these hours, customers get your closed message instead of an AI reply,
+      and the chat is marked Pending for the next day.
     </p>
 
     <label class="check-row">
       <input type="checkbox" name="business_hours_enabled" value="1" <?= !empty($company['business_hours_enabled']) ? 'checked' : '' ?>>
-      <span><strong>Enforce business hours</strong></span>
+      <span><strong>Use opening hours</strong></span>
     </label>
 
     <label>Timezone
@@ -250,7 +245,7 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
       <?php endforeach; ?>
     </fieldset>
 
-    <label>Off-hours reply message <small class="muted">(leave blank to use the built-in default)</small>
+    <label>Closed message <small class="muted">(leave blank to use the one shown in grey)</small>
       <textarea name="off_hours_message" rows="3"
                 placeholder="<?= e(OFF_HOURS_DEFAULT_MESSAGE) ?>"><?= e((string)($company['off_hours_message'] ?? '')) ?></textarea>
     </label>
@@ -258,7 +253,7 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
     <?php
       $bhStatus = !empty($company['business_hours_enabled'])
         ? (is_inside_business_hours($company) ? 'Open right now' : 'Closed right now')
-        : 'Not enforced — always open';
+        : 'Opening hours are off, so you count as always open';
     ?>
     <div class="alert alert-info">
       <strong>Current status:</strong> <?= e($bhStatus) ?>

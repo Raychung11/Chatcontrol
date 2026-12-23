@@ -70,6 +70,9 @@ function layout_start(array $current_user, string $page_title = '', string $acti
     <div class="alerts-toast-slot" id="alerts-toast-slot" aria-live="polite"></div>
     <div class="app-content">
 <?php
+    // Pages that share a job (e.g. AI assistant) show its other pages as tabs.
+    require_once __DIR__ . '/nav_sections.php';
+    echo nav_section_tabs_html($active_nav, (string)($current_user['role'] ?? 'agent'));
 }
 
 function layout_end(): void

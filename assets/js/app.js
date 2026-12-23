@@ -2095,3 +2095,19 @@
     });
   }
 })();
+
+// Inbox Filter menu: close it on a click outside or on Escape.
+(function () {
+  const menus = () => document.querySelectorAll('details.inbox-filter-menu[open]');
+  document.addEventListener('click', (e) => {
+    menus().forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    menus().forEach((d) => {
+      const hadFocus = d.contains(document.activeElement);
+      d.removeAttribute('open');
+      if (hadFocus) { const s = d.querySelector('summary'); if (s) s.focus(); }
+    });
+  });
+})();

@@ -125,13 +125,21 @@ $company = (function () use ($db, $companyId) {
 })();
 
 $problems = [];
-if (empty($company['webhook_verify_token'])) {
+// The Meta settings only matter when the workspace has a WhatsApp Cloud API
+// channel; Bridge-only workspaces never use them, so don't warn there.
+$hasCloud = false;
+try {
+    $cq = $db->prepare("SELECT COUNT(*) FROM channels WHERE company_id = ? AND provider = 'cloud_api' AND status = 'active'");
+    $cq->execute([$companyId]);
+    $hasCloud = (int)$cq->fetchColumn() > 0;
+} catch (Throwable $e) { $hasCloud = false; }
+if ($hasCloud && empty($company['webhook_verify_token'])) {
     $problems[] = 'Webhook verify token is empty in Settings. Meta verification will fail.';
 }
-if (empty($company['phone_number_id'])) {
+if ($hasCloud && empty($company['phone_number_id'])) {
     $problems[] = 'Phone Number ID is empty in Settings. You can RECEIVE messages but cannot SEND replies.';
 }
-if (empty($company['access_token'])) {
+if ($hasCloud && empty($company['access_token'])) {
     $problems[] = 'Meta access token is empty. Replies will fail.';
 }
 if ((int)$counts['events_24h'] === 0 && (int)$counts['events_total'] === 0) {

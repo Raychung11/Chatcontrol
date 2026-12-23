@@ -90,6 +90,7 @@ $fields = [
         'type'  => 'number',
         'hint'  => 'Discount applied when a workspace picks yearly billing. e.g. 20 means 12 months for the price of 9.6. Display-only — actual billing happens out-of-band.',
         'step'  => '1',
+        'max_value' => 100,
     ],
     'broadcast_payg_per_recipient' => [
         'label' => 'Pay-as-you-go: price per recipient',

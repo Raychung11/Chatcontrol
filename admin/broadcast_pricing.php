@@ -43,6 +43,7 @@ $fields = [
         'label' => 'Yearly billing discount %',
         'type'  => 'number',
         'step'  => '1',
+        'max_value' => 100,
         'hint'  => '0-100. Applied to the paid price when the workspace picks yearly billing (e.g. 20 = 20% off).',
     ],
     'broadcast_payg_per_recipient' => [
@@ -90,7 +91,7 @@ $currency  = platform_setting('pricing_currency', 'RM');
 $free      = (int)$cur['broadcast_free_limit'];
 $paid      = (int)$cur['broadcast_paid_limit'];
 $monthly   = (float)$cur['broadcast_paid_price'];
-$discount  = (int)$cur['broadcast_yearly_discount_pct'];
+$discount  = max(0, min(100, (int)$cur['broadcast_yearly_discount_pct']));
 $yearly    = $monthly * 12 * (1 - $discount / 100);
 $paygRate  = (float)$cur['broadcast_payg_per_recipient'];
 

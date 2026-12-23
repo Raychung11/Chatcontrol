@@ -22,9 +22,12 @@ function platform_settings_save(PDO $db, array $fields, string $logAction, int $
         $type = (string)($meta['type'] ?? 'text');
         // Password: blank input = keep the previously-stored value.
         if ($type === 'password' && $raw === '') continue;
-        if ($type === 'number') {
+        if ($type === 'number' && !($raw === '' && !empty($meta['optional']))) {
             if ($raw === '' || !is_numeric($raw) || (float)$raw < 0) {
                 return ['msg' => '', 'err' => $meta['label'] . ' must be a non-negative number.'];
+            }
+            if (isset($meta['max_value']) && (float)$raw > (float)$meta['max_value']) {
+                return ['msg' => '', 'err' => $meta['label'] . ' can be at most ' . $meta['max_value'] . '.'];
             }
             $f = (float)$raw;
             $raw = (abs($f - round($f)) < 0.005) ? (string)(int)round($f) : (string)$f;
@@ -54,7 +57,7 @@ function platform_settings_save(PDO $db, array $fields, string $logAction, int $
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
         error_log('[AiServe] ' . $logAction . ' save failed: ' . $e->getMessage());
-        return ['msg' => '', 'err' => 'Could not save — check the migration is in (sql/migration_phase14.sql).'];
+        return ['msg' => '', 'err' => 'Could not save the settings. Please try again; if it keeps failing, the server log has the reason.'];
     }
 }
 

@@ -281,7 +281,7 @@ Bonus pages not in the sidebar (still linkable when relevant):
 - /admin/channel_edit.php?id=N — edit a channel (provider fields, tokens, branch, bot toggle)
 - /admin/channel_connect_meta.php — Meta Cloud API onboarding (system-user token + webhook subscribe)
 - /admin/evolution_connect.php — Evolution API workspace + phone pairing
-- /admin/whatsapp_pair.php — WhatsApp QR pair for Evolution
+- /admin/connect_whatsapp.php — Connect WhatsApp: scan a QR code to link a number
 - /admin/webchat.php + /admin/webchat_debug.php — web chat widget setup + diagnostics
 - /admin/template_edit.php?id=N — edit a message template + submit to Meta for approval
 - /admin/auto_reply_edit.php?id=N — edit a keyword auto-reply
@@ -366,7 +366,7 @@ Portal AND per-channel widget both installable:
 | Provider | Text send to old contact | Media upload | Rate limit | Setup |
 |---|---|---|---|---|
 | **cloud_api** (Meta) | template only (24h rule) | Meta media API | ~80/sec | Meta App → /admin/channel_connect_meta.php |
-| **evolution** (self-hosted Baileys) | any text anytime | file upload OR URL | ~30/sec safe | /admin/evolution_connect.php + QR at /admin/whatsapp_pair.php |
+| **evolution** (self-hosted Baileys) | any text anytime | file upload OR URL | ~30/sec safe | /admin/connect_whatsapp.php (QR scan) |
 | **aiserve_chatbot** (gateway) | any text anytime | public URL only (HMAC signed via /api/media_public.php) | gateway-dependent | Base URL + Bearer token in /admin/channel_edit.php |
 | **web_chat** | in-browser | inline | none | /admin/webchat.php + embed snippet |
 | **facebook_page** | 24h rule same as Meta | via Graph API | Graph limits | Meta App → subscribe FB page |

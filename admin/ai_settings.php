@@ -91,6 +91,14 @@ $defaultPrompt = ai_default_system_prompt($company);
 $hasFlag   = !empty($company['ai_enabled']);
 $hasKey    = !empty($company['ai_api_key']) || (bool)getenv('ANTHROPIC_API_KEY');
 $readyToGo = $hasFlag && $hasKey;
+// Model and API key are technical settings. Platform admins always see
+// them; a workspace owner sees the key field only when the platform has
+// no shared key, and never sees the model picker (Knowledge base keeps
+// the plain-words "AI model tier" choice).
+$isPlatformAdmin = is_platform_admin();
+$platformHasKey  = (bool)getenv('ANTHROPIC_API_KEY');
+$showModel       = $isPlatformAdmin;
+$showKeyField    = $isPlatformAdmin || !$platformHasKey;
 
 layout_start($current_user, 'AI Settings', 'ai_settings');
 ?>
@@ -105,10 +113,10 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
       <strong>AI status:</strong>
       <?= $hasFlag  ? '✓' : '✗' ?> Enable checkbox ticked
       &nbsp; · &nbsp;
-      <?= $hasKey   ? '✓' : '✗' ?> Anthropic API key present
+      <?= $hasKey   ? '✓' : '✗' ?> <?= $showKeyField ? 'Anthropic API key present' : 'AI service connected' ?>
       <?php if (!$readyToGo): ?>
         <br><small class="muted">
-          Both boxes above must be ✓ for AI to fire. Save the form after ticking / pasting a key.
+          Both must be ✓ before AI can reply.<?= $showKeyField ? ' Save the form after ticking the box and pasting a key.' : ' Tick the box below and save.' ?>
         </small>
       <?php else: ?>
         <br><small class="muted">Everything looks configured. Click "Test AI connection" to actually reach Anthropic.</small>
@@ -256,6 +264,7 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
       <strong>Current status:</strong> <?= e($bhStatus) ?>
     </div>
 
+    <?php if ($showModel): ?>
     <h3>Model</h3>
     <label>Model
       <select name="ai_model">
@@ -280,6 +289,12 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
       </select>
     </label>
 
+    <?php endif; ?>
+    <?php if (!$showModel): ?>
+      <input type="hidden" name="ai_model" value="<?= e((string)($company['ai_model'] ?? AI_DEFAULT_MODEL) ?: AI_DEFAULT_MODEL) ?>">
+    <?php endif; ?>
+
+    <?php if ($showKeyField): ?>
     <label>Anthropic API key — leave blank to keep existing
       <input type="password" name="ai_api_key" value="" autocomplete="new-password" placeholder="sk-ant-…">
       <?php if (!empty($company['ai_api_key'])): ?>
@@ -287,9 +302,10 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
       <?php endif; ?>
       <small class="muted">Get a key at <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>. Falls back to the portal-wide <code>ANTHROPIC_API_KEY</code> env var if blank.</small>
     </label>
+    <?php endif; ?>
 
-    <h3>System prompt</h3>
-    <label>Instructions for the AI <small class="muted">(leave blank for the default below)</small>
+    <h3>Instructions for the AI</h3>
+    <label>How the AI should answer <small class="muted">(leave blank for the default below)</small>
       <textarea name="ai_system_prompt" rows="6" placeholder="<?= e($defaultPrompt) ?>"><?= e((string)($company['ai_system_prompt'] ?? '')) ?></textarea>
     </label>
 
@@ -341,15 +357,6 @@ layout_start($current_user, 'AI Settings', 'ai_settings');
   </form>
 </div>
 
-<div class="card">
-  <h2>Roadmap (not built yet)</h2>
-  <ul class="bullet">
-    <li><strong>FAQ assistant</strong> — answer using a knowledge base you upload</li>
-    <li><strong>Auto summary</strong> — summarize long conversations for handover</li>
-    <li><strong>Sentiment detection</strong> — flag angry / positive customers</li>
-    <li><strong>Auto tagging</strong> — categorize conversations automatically</li>
-  </ul>
-</div>
 
 <script>
 (function () {

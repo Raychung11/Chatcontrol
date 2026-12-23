@@ -123,7 +123,7 @@ function channel_generate_webhook_token(): string
  * with 20+ channels, so we do it in ONE SQL round-trip with an
  * INNER JOIN + LEFT JOIN.
  */
-function channels_stale_ingestion(int $companyId, int $staleHours = 6): array
+function channels_stale_ingestion(int $companyId, int $staleHours = 24): array
 {
     if ($companyId <= 0) return [];
     try {
@@ -166,7 +166,7 @@ function channels_stale_ingestion(int $companyId, int $staleHours = 6): array
  * call and stay consistent. Uses only inline styles so it works
  * without page-specific CSS.
  */
-function channels_stale_banner_html(int $companyId, int $staleHours = 6, bool $showHealthLink = true): string
+function channels_stale_banner_html(int $companyId, int $staleHours = 24, bool $showHealthLink = true): string
 {
     $stale = channels_stale_ingestion($companyId, $staleHours);
     if (!$stale) return '';

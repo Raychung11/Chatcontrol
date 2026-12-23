@@ -63,97 +63,98 @@ echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ??
      data-tag-id="<?= (int)$tagFilter ?>"
      data-assignee-id="<?= (int)$assigneeFilter ?>">
   <section class="inbox-filters">
-    <form method="get" class="inbox-search" role="search">
+    <?php
+      // Four tabs cover an agent's day. Every other view, and the
+      // department / tag / agent filters, sit behind one Filter button.
+      $tabs = [
+          'mine'       => ['Mine',       'mine'],
+          'unassigned' => ['Unassigned', 'unassigned'],
+          'active'     => ['All open',   'open_total'],
+          'closed'     => ['Closed',     's_closed'],
+      ];
+      $moreViews = [
+          'unread'    => ['Awaiting reply', 'awaiting'],
+          'replied'   => ['Replied',        'replied'],
+          'open'      => ['Status: open',   's_open'],
+          'pending'   => ['Pending',        's_pending'],
+          'escalated' => ['Escalated',      's_escalated'],
+          'all'       => ['All chats, including closed', 'all_total'],
+      ];
+      $activeTab  = $filter === 'awaiting' ? 'unread' : $filter;
+      $inMore     = isset($moreViews[$activeTab]);
+      $narrowCnt  = ($deptFilter > 0) + ($tagFilter > 0) + ($assigneeFilter > 0);
+      $filterCnt  = $narrowCnt + ($inMore ? 1 : 0);
+      $viewHref   = fn(string $key): string => '?' . inbox_context_qs(['filter' => $key] + $ctx);
+    ?>
+    <form method="get" class="inbox-search" role="search" id="inbox-search-form">
       <div class="inbox-search-row">
-        <input type="search" name="q" value="<?= e($search) ?>" placeholder="Search name or phone…" aria-label="Search chats by name or phone">
+        <input type="search" name="q" id="inbox-search-input" value="<?= e($search) ?>"
+               placeholder="Search name or phone" aria-label="Search chats by name or phone" autocomplete="off">
         <input type="hidden" name="filter" value="<?= e($filter) ?>">
-        <button class="btn btn-primary btn-sm" type="submit">Search</button>
+        <button class="btn btn-sm inbox-search-btn" type="submit">Search</button>
+        <details class="inbox-filter-menu"<?= $narrowCnt > 0 ? ' open' : '' ?>>
+          <summary class="btn btn-sm">Filter<?= $filterCnt > 0 ? ' <span class="count">' . (int)$filterCnt . '</span>' : '' ?></summary>
+          <div class="inbox-filter-panel">
+            <div class="inbox-filter-label">Show</div>
+            <ul class="inbox-quickfilters inbox-filter-views">
+              <?php foreach ($moreViews as $key => [$label, $countKey]): ?>
+                <li><a class="<?= $activeTab === $key ? 'active' : '' ?>" href="<?= e($viewHref($key)) ?>"<?= $activeTab === $key ? ' aria-current="page"' : '' ?>>
+                  <?= e($label) ?> <span class="count" data-count="<?= e($countKey) ?>"><?= (int)($counts[$countKey] ?? 0) ?></span>
+                </a></li>
+              <?php endforeach; ?>
+            </ul>
+            <div class="inbox-filter-label">Narrow down</div>
+            <div class="inbox-more-filters-body">
+              <select name="department_id" onchange="this.form.submit()" aria-label="Department">
+                <option value="0">All departments</option>
+                <?php foreach ($departments as $d): ?>
+                  <option value="<?= (int)$d['id'] ?>" <?= $deptFilter === (int)$d['id'] ? 'selected' : '' ?>><?= e($d['name']) ?></option>
+                <?php endforeach; ?>
+              </select>
+              <select name="tag_id" onchange="this.form.submit()" aria-label="Tag">
+                <option value="0">All tags</option>
+                <?php foreach ($tagsAll as $t): ?>
+                  <option value="<?= (int)$t['id'] ?>" <?= $tagFilter === (int)$t['id'] ? 'selected' : '' ?>><?= e($t['name']) ?></option>
+                <?php endforeach; ?>
+              </select>
+              <?php if ($assignees): ?>
+                <?php
+                  $byRole = ['super_admin' => [], 'manager' => [], 'agent' => []];
+                  foreach ($assignees as $a) { $byRole[$a['role']][] = $a; }
+                  $roleLabels = ['super_admin' => 'Owners', 'manager' => 'Managers', 'agent' => 'Agents'];
+                ?>
+                <select name="assignee_id" onchange="this.form.submit()" aria-label="Assigned to">
+                  <option value="0">Anyone assigned</option>
+                  <?php foreach ($byRole as $role => $people): if (!$people) continue; ?>
+                    <optgroup label="<?= e($roleLabels[$role]) ?>">
+                      <?php foreach ($people as $p): ?>
+                        <option value="<?= (int)$p['id'] ?>" <?= $assigneeFilter === (int)$p['id'] ? 'selected' : '' ?>><?= e($p['name']) ?></option>
+                      <?php endforeach; ?>
+                    </optgroup>
+                  <?php endforeach; ?>
+                </select>
+              <?php endif; ?>
+            </div>
+            <?php if ($filterCnt > 0): ?>
+              <a class="small" href="/inbox/index.php<?= $search !== '' ? '?q=' . e(urlencode($search)) : '' ?>">Clear filters</a>
+            <?php endif; ?>
+          </div>
+        </details>
         <a class="btn btn-sm" href="/inbox/new_chat.php"><?= ui_icon('plus', 14) ?> New chat</a>
       </div>
-      <?php $moreActive = $deptFilter > 0 || $tagFilter > 0 || $assigneeFilter > 0; ?>
-      <!-- Department / tag / assignee sit behind one toggle; they open by
-           themselves when one of them is in use. -->
-      <details class="inbox-more-filters"<?= $moreActive ? ' open' : '' ?>>
-        <summary>More filters<?= $moreActive ? ' <span class="count">' . (int)(($deptFilter > 0) + ($tagFilter > 0) + ($assigneeFilter > 0)) . '</span>' : '' ?></summary>
-        <div class="inbox-more-filters-body">
-          <select name="department_id" onchange="this.form.submit()" aria-label="Department">
-            <option value="0">All departments</option>
-            <?php foreach ($departments as $d): ?>
-              <option value="<?= (int)$d['id'] ?>" <?= $deptFilter === (int)$d['id'] ? 'selected' : '' ?>>
-                <?= e($d['name']) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-          <select name="tag_id" onchange="this.form.submit()" aria-label="Tag">
-            <option value="0">All tags</option>
-            <?php foreach ($tagsAll as $t): ?>
-              <option value="<?= (int)$t['id'] ?>" <?= $tagFilter === (int)$t['id'] ? 'selected' : '' ?>>
-                <?= e($t['name']) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-          <?php if ($assignees): ?>
-            <?php
-              // Group assignees by role for a cleaner dropdown UX.
-              $byRole = ['super_admin' => [], 'manager' => [], 'agent' => []];
-              foreach ($assignees as $a) {
-                  $byRole[$a['role']][] = $a;
-              }
-              $roleLabels = ['super_admin' => 'Super admins', 'manager' => 'Managers', 'agent' => 'Agents'];
-            ?>
-            <select name="assignee_id" onchange="this.form.submit()" aria-label="Assigned to">
-              <option value="0">Anyone assigned</option>
-              <?php foreach ($byRole as $role => $people): ?>
-                <?php if (!$people) continue; ?>
-                <optgroup label="<?= e($roleLabels[$role]) ?>">
-                  <?php foreach ($people as $p): ?>
-                    <option value="<?= (int)$p['id'] ?>" <?= $assigneeFilter === (int)$p['id'] ? 'selected' : '' ?>>
-                      <?= e($p['name']) ?>
-                    </option>
-                  <?php endforeach; ?>
-                </optgroup>
-              <?php endforeach; ?>
-            </select>
-          <?php endif; ?>
-        </div>
-      </details>
     </form>
 
-    <?php
-      // Two kinds of tab, shown as two groups: who/what needs attention
-      // ("Show") and the conversation's status. "Unread" used to count
-      // chats awaiting a reply, so it's now called that.
-      $tabGroups = [
-          'Show' => [
-              'all'        => ['All',            'all_total'],
-              'unread'     => ['Awaiting reply', 'awaiting'],
-              'mine'       => ['Mine',           'mine'],
-              'unassigned' => ['Unassigned',     'unassigned'],
-              'replied'    => ['Replied',        'replied'],
-          ],
-          'Status' => [
-              'open'      => ['Open',      's_open'],
-              'pending'   => ['Pending',   's_pending'],
-              'escalated' => ['Escalated', 's_escalated'],
-              'closed'    => ['Closed',    's_closed'],
-          ],
-      ];
-      $activeTab = $filter === 'awaiting' ? 'unread' : $filter;
-    ?>
-    <?php foreach ($tabGroups as $groupLabel => $links): ?>
-      <div class="inbox-tab-group">
-        <span class="inbox-tab-label"><?= e($groupLabel) ?></span>
-        <ul class="inbox-quickfilters">
-          <?php foreach ($links as $key => [$label, $countKey]):
-            $href = '?' . inbox_context_qs(['filter' => $key] + $ctx);
-          ?>
-            <li><a class="<?= $activeTab === $key ? 'active' : '' ?>" href="<?= e($href === '?' ? '?filter=all' : $href) ?>" data-filter-key="<?= e($key) ?>"<?= $activeTab === $key ? ' aria-current="page"' : '' ?>>
-              <?= e($label) ?> <span class="count" data-count="<?= e($countKey) ?>"><?= (int)($counts[$countKey] ?? 0) ?></span>
-            </a></li>
-          <?php endforeach; ?>
-        </ul>
-      </div>
-    <?php endforeach; ?>
+    <ul class="inbox-quickfilters inbox-tabs" role="list">
+      <?php foreach ($tabs as $key => [$label, $countKey]): ?>
+        <li><a class="<?= $activeTab === $key ? 'active' : '' ?>" href="<?= e($viewHref($key)) ?>" data-filter-key="<?= e($key) ?>"<?= $activeTab === $key ? ' aria-current="page"' : '' ?>>
+          <?= e($label) ?> <span class="count" data-count="<?= e($countKey) ?>"><?= (int)($counts[$countKey] ?? 0) ?></span>
+        </a></li>
+      <?php endforeach; ?>
+    </ul>
+    <?php if ($inMore): ?>
+      <p class="inbox-view-chip small">Showing <strong><?= e($moreViews[$activeTab][0]) ?></strong>
+        · <a href="<?= e($viewHref(INBOX_DEFAULT_FILTER)) ?>">Back to all open</a></p>
+    <?php endif; ?>
   </section>
 
   <section class="inbox-list" id="inbox-list">

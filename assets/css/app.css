@@ -2148,3 +2148,60 @@ body.settings-tabbed .settings-panel.mt-20 { margin-top: 0; }
 @media (pointer: coarse) {
   .composer-hint { display: none; }
 }
+
+/* ==================================================================
+   Calmer inbox for agents (four tabs + Filter, WhatsApp-style reply
+   bar, one notice at a time)
+   ================================================================== */
+.inbox-search-row { flex-wrap: wrap; align-items: center; }
+.inbox-search-row input[type="search"] { flex: 1 1 100%; }
+.inbox-search.is-live .inbox-search-btn { display: none; }
+.inbox-filter-menu { position: relative; }
+.inbox-filter-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.inbox-filter-menu > summary::-webkit-details-marker { display: none; }
+.inbox-filter-menu > summary .count {
+  background: var(--color-brand); color: var(--color-text-invert);
+  border-radius: var(--radius-pill); padding: 0 7px; font-size: var(--fs-xs); font-weight: var(--fw-semibold);
+}
+.inbox-filter-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
+  width: min(280px, 86vw); max-height: 70vh; overflow-y: auto;
+  background: var(--c-card); border: 1px solid var(--c-border); border-radius: var(--radius-md);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .16); padding: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.inbox-filter-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .03em; }
+.inbox-filter-panel .inbox-quickfilters { flex-direction: column; overflow: visible; }
+.inbox-filter-panel .inbox-quickfilters a { border-radius: var(--radius-md); background: none; font-size: var(--fs-sm); }
+.inbox-filter-panel .inbox-quickfilters a.active { background: var(--color-brand-tint); color: var(--color-brand-dark); }
+.inbox-filter-panel .inbox-quickfilters a.active .count { background: var(--color-brand); color: var(--color-text-invert); }
+.inbox-view-chip { margin: 0; color: var(--color-text-muted); }
+
+/* Reply bar: one line that grows, icon buttons, Send on the right */
+.composer-form textarea#composer-text {
+  min-height: 42px; max-height: 160px; resize: none; overflow-y: auto;
+  border-radius: 20px; padding: 10px 14px; line-height: 1.4; font-size: 14px;
+}
+.composer-extras { gap: 2px; }
+.composer-extras .btn-icon {
+  min-width: 38px; min-height: 38px; padding: 0; justify-content: center;
+  border-color: transparent; background: transparent; color: var(--color-text-muted);
+}
+.composer-extras .btn-icon:hover { background: var(--color-surface-2); color: var(--color-text); }
+.composer-extras .btn-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.composer-send .btn-primary { border-radius: 999px; padding-left: 18px; padding-right: 18px; }
+
+@media (max-width: 767px) {
+  /* Signed-in pages keep the filter popover visible past the sticky bar */
+  .inbox-filters { overflow: visible; }
+  /* Chat on a phone: the chat header is the only title bar */
+  body:has(.chat-shell) .app-header { display: none; }
+  .chat-quick-secondary { display: none; }
+  .composer-send .btn-primary { min-width: 64px; }
+}
+
+@media (max-width: 767px) {
+  body:has(.chat-shell) .chat-shell { height: 100vh; height: 100dvh; }
+}

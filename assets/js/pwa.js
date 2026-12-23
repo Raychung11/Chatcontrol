@@ -33,6 +33,23 @@
   if (isStandalone) return; // user already installed - nothing to prompt
   if (localStorage.getItem('pwa_dismissed') === '1') return;
 
+  // One notice at a time, and never in the way of work:
+  //  - only inside the signed-in app (not on sign-in or sign-up pages)
+  //  - never on a chat page, where it would cover the reply bar
+  //  - not while the cookie notice still waits for "Got it"
+  //  - at most once a week, and it closes by itself after 15 seconds
+  const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  function canShowBanner() {
+    if (!document.querySelector('.app-shell')) return false;
+    if (document.querySelector('.chat-shell')) return false;
+    try {
+      if (document.getElementById('cookie-notice') && localStorage.getItem('aiserve_cookie_ack') !== '1') return false;
+      const last = parseInt(localStorage.getItem('pwa_last_shown') || '0', 10) || 0;
+      if (Date.now() - last < WEEK_MS) return false;
+    } catch (_) { return false; }
+    return true;
+  }
+
   let deferredPrompt = null;
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -48,6 +65,8 @@
 
   function showBanner(ios) {
     if (document.getElementById('pwa-install-banner')) return;
+    if (!canShowBanner()) return;
+    try { localStorage.setItem('pwa_last_shown', String(Date.now())); } catch (_) {}
 
     const banner = document.createElement('div');
     banner.id = 'pwa-install-banner';
@@ -100,6 +119,7 @@
 
     banner.appendChild(actions);
     document.body.appendChild(banner);
+    setTimeout(() => { if (banner.isConnected) banner.remove(); }, 15000);
   }
 
   window.addEventListener('appinstalled', () => {

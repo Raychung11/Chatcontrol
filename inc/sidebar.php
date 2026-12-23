@@ -83,7 +83,7 @@ $sb_groups = [
                     'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
                     'broadcast_credits',
                     'pricing', 'legal', 'branding'],
-    'support'   => ['channels_debug', 'webhook_log', 'evolution_connect', 'connection_debug'],
+    'support'   => ['channels_debug', 'webhook_log', 'evolution_connect'],
 ];
 // Support tools (logs, debug pages) get their own group. Platform admins
 // see it always; while impersonating a workspace it holds just the
@@ -205,7 +205,6 @@ $sb_hasGroups = ($sb_isManager && ($fnbActive || $remindersActive)) || is_platfo
         <?php else: ?>
         <a href="/admin/webhook_log.php"      class="<?= $active === 'webhook_log'      ? 'active' : '' ?>">Webhook events</a>
         <?php endif; ?>
-        <a href="/admin/connection_debug.php" class="<?= $active === 'connection_debug' ? 'active' : '' ?>">Connection check</a>
       </details>
     <?php endif; ?>
   </nav>

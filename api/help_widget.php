@@ -260,7 +260,6 @@ The menu has eight items named after the job. Each item opens its first page; th
 - Branding & icon → /admin/branding.php
 - Connect WhatsApp (Evolution QR pairing) → /admin/evolution_connect.php
 - Webhook events → /admin/webhook_log.php (second tab of Channels health)
-- Connection debug → /admin/connection_debug.php
 
 Sidebar footer (every page):
 - Availability toggle: 🟢 Available / 🟡 Busy / ⚫ Away (used by rotation to skip busy/away users)
@@ -354,7 +353,6 @@ Configurable From address + SMTP. Test with the Send test box at the bottom of /
 - /admin/channels_debug.php — per-channel test button (provider-aware: POST empty JSON for Evolution/chatbot, GET hub_challenge for Meta)
 - /admin/webchat_debug.php — widget diagnostic page: shows last poll, last inbound, session state
 - /admin/webhook_log.php — every POST payload logged to webhook_events. Filterable by company + status code.
-- /admin/connection_debug.php — DNS + curl reachability tests to Meta / Evolution / chatbot endpoints
 
 ### 📱 PWA install
 Portal AND per-channel widget both installable:

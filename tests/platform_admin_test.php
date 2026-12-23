@@ -83,6 +83,8 @@ check('legal page has no operator fields', !str_contains(file_get_contents($root
 $sb = file_get_contents($root . 'inc/sidebar.php');
 check('menu drops Mail test', !str_contains($sb, '/admin/mail_test.php'));
 check('menu has Bridge tools under support', str_contains($sb, "'support'   => ['channels_debug', 'webhook_log', 'evolution_connect'"));
+check('menu drops Connection check', !str_contains($sb, '/admin/connection_debug.php'));
+check('connection check redirects', str_contains(file_get_contents($root . 'admin/connection_debug.php'), "Location: ' . $to"));
 
 echo $fails === 0 ? "ALL OK\n" : "$fails FAILED\n";
 exit($fails === 0 ? 0 : 1);

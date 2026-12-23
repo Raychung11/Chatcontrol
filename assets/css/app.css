@@ -2182,7 +2182,7 @@ body.settings-tabbed .settings-panel.mt-20 { margin-top: 0; }
 }
 .inbox-filter-panel {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
-  width: min(280px, 86vw); max-height: 70vh; overflow-y: auto;
+  width: min(256px, calc(100vw - 24px)); box-sizing: border-box; max-height: 70vh; overflow-y: auto;
   background: var(--c-card); border: 1px solid var(--c-border); border-radius: var(--radius-md);
   box-shadow: 0 10px 30px rgba(15, 23, 42, .16); padding: 10px;
   display: flex; flex-direction: column; gap: 8px;
@@ -2192,6 +2192,7 @@ body.settings-tabbed .settings-panel.mt-20 { margin-top: 0; }
 .inbox-filter-panel .inbox-quickfilters a { border-radius: var(--radius-md); background: none; font-size: var(--fs-sm); }
 .inbox-filter-panel .inbox-quickfilters a.active { background: var(--color-brand-tint); color: var(--color-brand-dark); }
 .inbox-filter-panel .inbox-quickfilters a.active .count { background: var(--color-brand); color: var(--color-text-invert); }
+.inbox-filter-panel select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; flex: none; }
 .inbox-view-chip { margin: 0; color: var(--color-text-muted); }
 
 /* Reply bar: one line that grows, icon buttons, Send on the right */
@@ -2221,4 +2222,7 @@ body.settings-tabbed .settings-panel.mt-20 { margin-top: 0; }
 
 @media (max-width: 767px) {
   body:has(.chat-shell) .chat-shell { height: 100vh; height: 100dvh; }
+  /* No page padding around a full-screen chat, so the reply bar and Send sit inside the screen */
+  body:has(.chat-shell) .app-content { padding: 0; }
+  body:has(.chat-shell) .chat-composer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }

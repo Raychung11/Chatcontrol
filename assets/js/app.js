@@ -112,6 +112,7 @@
           return;
         }
         ta.value = '';
+        growComposer();
         // Reset the ai_draft hidden field so subsequent manual sends
         // aren't recorded as edited AI drafts.
         const aiDraftField = composer.querySelector('input[name="ai_draft"]');
@@ -136,6 +137,16 @@
   // Enter sends on a keyboard; Shift+Enter adds a line. On touch
   // screens Enter keeps adding a line, since there's no Shift key.
   const composerText = document.getElementById('composer-text');
+  // The reply box starts as one line and grows with the text, like
+  // WhatsApp, up to its CSS max-height.
+  function growComposer() {
+    if (!composerText) return;
+    composerText.style.height = 'auto';
+    composerText.style.height = composerText.scrollHeight + 'px';
+  }
+  if (composerText) {
+    composerText.addEventListener('input', growComposer);
+  }
   const srPop  = document.getElementById('saved-reply-pop');
   const srBtn  = document.getElementById('saved-reply-btn');
   let srItems  = null;     // loaded once, on first use
@@ -202,6 +213,7 @@
     } else {
       composerText.value = body;
     }
+    growComposer();
     srClose();
     composerText.focus();
     composerText.setSelectionRange(composerText.value.length, composerText.value.length);
@@ -832,6 +844,7 @@
     const ta = document.getElementById('composer-text');
     if (ta && aiBody) {
       ta.value = aiBody.textContent || '';
+      growComposer();
       ta.focus();
       // Stash the AI's original draft in a hidden field so the send
       // endpoint can capture (draft, sent) pairs for the KB learning
@@ -1083,7 +1096,7 @@
     try {
       const qs = new URLSearchParams({
         scope: 'inbox',
-        filter: inboxShell.dataset.filter || 'all',
+        filter: inboxShell.dataset.filter || 'active',
         q: inboxShell.dataset.q || '',
         department_id: inboxShell.dataset.departmentId || '0',
         tag_id: inboxShell.dataset.tagId || '0',
@@ -1119,6 +1132,34 @@
       setAwaitingTitle(awaiting);
     } catch (_) { /* ignore */ }
     finally { inboxPolling = false; }
+  }
+
+  // Search as you type on the inbox page: refresh the list in place
+  // and keep the address (and the view links) in step with the box.
+  const liveSearch = document.getElementById('inbox-search-input');
+  if (liveSearch && inboxShell && !inboxQuiet) {
+    const form = document.getElementById('inbox-search-form');
+    if (form) form.classList.add('is-live');
+    let searchTimer = null;
+    liveSearch.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        const q = liveSearch.value.trim();
+        inboxShell.dataset.q = q;
+        lastInboxHtml = null;
+        const fix = (href) => {
+          const u = new URL(href, window.location.href);
+          if (q) u.searchParams.set('q', q); else u.searchParams.delete('q');
+          return u.pathname + (u.search || '');
+        };
+        try { history.replaceState(null, '', fix(window.location.href)); } catch (_) {}
+        document.querySelectorAll('.inbox-filters .inbox-quickfilters a, .inbox-view-chip a').forEach((a) => {
+          a.setAttribute('href', fix(a.getAttribute('href')));
+        });
+        const wait = () => (inboxPolling ? setTimeout(wait, 100) : pollInboxOnce());
+        wait();
+      }, 300);
+    });
   }
 
   // Seed the title from server-rendered counts on first paint so the

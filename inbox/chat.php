@@ -255,7 +255,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
           </form>
         <?php endif; ?>
         <?php if ($conv['status'] === 'open' || $conv['status'] === 'escalated'): ?>
-          <form class="conv-action-form" data-action="change_status">
+          <form class="conv-action-form chat-quick-secondary" data-action="change_status">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="change_status">
             <input type="hidden" name="conversation_id" value="<?= (int)$conv['id'] ?>">
@@ -419,7 +419,7 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
             <!-- Saved replies picker: opens when the reply starts with "/"
                  or from the Saved replies button. Filled by app.js. -->
             <div class="saved-reply-pop hidden" id="saved-reply-pop" role="listbox" aria-label="Saved replies"></div>
-            <textarea name="message_text" id="composer-text" rows="2" maxlength="4000"
+            <textarea name="message_text" id="composer-text" rows="1" maxlength="4000"
                       data-contact-name="<?= e((string)($conv['display_name'] ?: $conv['profile_name'] ?: '')) ?>"
                       aria-label="Reply to the customer"
                       placeholder="Type a reply, or / for saved replies"></textarea>
@@ -427,17 +427,17 @@ layout_start($current_user, 'Chat · ' . ($conv['display_name'] ?: $conv['wa_id'
           <div class="composer-actions">
             <div class="composer-extras">
               <?php if ($aiEnabled): ?>
-                <button type="button" class="btn btn-sm" id="ai-suggest-btn" title="Get an AI draft for the customer's last message"><?= ui_icon('sparkles', 15) ?> AI suggest</button>
+                <button type="button" class="btn btn-sm btn-icon" id="ai-suggest-btn" title="AI draft for the customer's last message" aria-label="AI draft"><?= ui_icon('sparkles', 17) ?> <span class="btn-label">AI draft</span></button>
               <?php endif; ?>
-              <button type="button" class="btn btn-sm" id="saved-reply-btn" title="Insert a saved reply (or type / in the box)"><?= ui_icon('bolt', 15) ?> Saved replies</button>
+              <button type="button" class="btn btn-sm btn-icon" id="saved-reply-btn" title="Saved replies (or type / in the box)" aria-label="Saved replies"><?= ui_icon('bolt', 17) ?> <span class="btn-label">Saved replies</span></button>
               <?php if ($templates && $supportsTemplates): ?>
-                <button type="button" class="btn btn-sm" id="open-template-picker"><?= ui_icon('template', 15) ?> Send template</button>
+                <button type="button" class="btn btn-sm btn-icon" id="open-template-picker" title="Send a template message" aria-label="Send template"><?= ui_icon('template', 17) ?> <span class="btn-label">Template</span></button>
               <?php endif; ?>
-              <label class="btn btn-sm" for="media-input" title="Attach a photo, video or file"><?= ui_icon('paperclip', 15) ?> <span class="btn-label">Attach</span></label>
+              <label class="btn btn-sm btn-icon" for="media-input" title="Attach a photo, video or file" aria-label="Attach a file"><?= ui_icon('paperclip', 17) ?> <span class="btn-label">Attach</span></label>
               <input type="file" id="media-input" name="media" hidden
                      accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
-              <button type="button" class="btn btn-sm" id="voice-record-btn"
-                      title="Record a voice message"><?= ui_icon('mic', 15) ?> <span class="btn-label">Record</span></button>
+              <button type="button" class="btn btn-sm btn-icon" id="voice-record-btn"
+                      title="Record a voice message" aria-label="Record a voice message"><?= ui_icon('mic', 17) ?> <span class="btn-label">Record</span></button>
               <span class="muted small" id="media-status"></span>
             </div>
             <div class="composer-send">

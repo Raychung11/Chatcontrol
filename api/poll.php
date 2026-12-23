@@ -26,7 +26,7 @@ header('Cache-Control: no-store');
 $scope = (string)($_GET['scope'] ?? '');
 
 if ($scope === 'inbox') {
-    $filter         = (string)($_GET['filter'] ?? 'all');
+    $filter         = (string)($_GET['filter'] ?? INBOX_DEFAULT_FILTER);
     $search         = trim((string)($_GET['q'] ?? ''));
     $deptFilter     = (int)($_GET['department_id'] ?? 0);
     $tagFilter      = (int)($_GET['tag_id']        ?? 0);

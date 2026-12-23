@@ -96,6 +96,10 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
             $where[] = 'NOT ' . $awaitingExpr;
             $where[] = 'c.status <> "closed"';
             break;
+        case 'active':
+            // "All open": everything not closed (open, pending, escalated).
+            $where[] = 'c.status <> "closed"';
+            break;
         case 'open':
             $where[] = 'c.status = "open"';
             break;
@@ -337,13 +341,16 @@ function inbox_row_html(array $c, array $tags, string $ctxQs = ''): string
  */
 function inbox_filter_keys(): array
 {
-    return ['all', 'unread', 'awaiting', 'replied', 'mine', 'unassigned', 'open', 'pending', 'escalated', 'closed'];
+    return ['active', 'all', 'unread', 'awaiting', 'replied', 'mine', 'unassigned', 'open', 'pending', 'escalated', 'closed'];
 }
+
+/** The view the inbox opens on: every chat that isn't closed. */
+const INBOX_DEFAULT_FILTER = 'active';
 
 function inbox_context_from(array $src): array
 {
-    $filter = (string)($src['filter'] ?? 'all');
-    if (!in_array($filter, inbox_filter_keys(), true)) $filter = 'all';
+    $filter = (string)($src['filter'] ?? INBOX_DEFAULT_FILTER);
+    if (!in_array($filter, inbox_filter_keys(), true)) $filter = INBOX_DEFAULT_FILTER;
     return [
         'filter'        => $filter,
         'q'             => mb_substr(trim((string)($src['q'] ?? '')), 0, 100),
@@ -357,7 +364,7 @@ function inbox_context_from(array $src): array
 function inbox_context_qs(array $ctx): string
 {
     $out = [];
-    if (($ctx['filter'] ?? 'all') !== 'all') $out['filter'] = $ctx['filter'];
+    if (($ctx['filter'] ?? INBOX_DEFAULT_FILTER) !== INBOX_DEFAULT_FILTER) $out['filter'] = $ctx['filter'];
     if (($ctx['q'] ?? '') !== '')            $out['q'] = $ctx['q'];
     foreach (['department_id', 'tag_id', 'assignee_id'] as $k) {
         if ((int)($ctx[$k] ?? 0) > 0) $out[$k] = (int)$ctx[$k];
@@ -368,6 +375,7 @@ function inbox_context_qs(array $ctx): string
 function inbox_filter_label(string $filter): string
 {
     return [
+        'active'     => 'All open',
         'all'        => 'All chats',
         'unread'     => 'Awaiting reply',
         'awaiting'   => 'Awaiting reply',
@@ -378,7 +386,7 @@ function inbox_filter_label(string $filter): string
         'pending'    => 'Pending',
         'escalated'  => 'Escalated',
         'closed'     => 'Closed',
-    ][$filter] ?? 'All chats';
+    ][$filter] ?? 'All open';
 }
 
 /**
@@ -387,12 +395,12 @@ function inbox_filter_label(string $filter): string
  */
 function inbox_empty_state_html(array $ctx): string
 {
-    $filter    = $ctx['filter'] ?? 'all';
+    $filter    = $ctx['filter'] ?? INBOX_DEFAULT_FILTER;
     $narrowed  = ($ctx['q'] ?? '') !== '' || (int)($ctx['department_id'] ?? 0) > 0
               || (int)($ctx['tag_id'] ?? 0) > 0 || (int)($ctx['assignee_id'] ?? 0) > 0;
 
     if ($narrowed) {
-        $clear = '/inbox/index.php' . ($filter !== 'all' ? '?filter=' . urlencode($filter) : '');
+        $clear = '/inbox/index.php' . ($filter !== INBOX_DEFAULT_FILTER ? '?filter=' . urlencode($filter) : '');
         return '<div class="empty-state"><strong>No chats match your search or filters.</strong>'
              . '<p>Try another name or number, or clear the filters.</p>'
              . '<a class="btn btn-sm" href="' . e($clear) . '">Clear filters</a></div>';
@@ -403,6 +411,7 @@ function inbox_empty_state_html(array $ctx): string
         'replied'    => ['No replied chats right now.', 'Chats your team has answered show up here until they are closed.', '', ''],
         'mine'       => ['No chats are assigned to you.', 'Pick one from Unassigned to start helping a customer.', '/inbox/index.php?filter=unassigned', 'See unassigned chats'],
         'unassigned' => ['Every open chat has someone on it.', 'New chats that nobody has picked up will show up here.', '', ''],
+        'active'     => ['No open chats right now.', 'When customers message your WhatsApp number, their chats show up here.', '', ''],
         'open'       => ['No open chats.', 'Chats that are still in progress show up here.', '', ''],
         'pending'    => ['No pending chats.', 'Mark a chat as pending when you are waiting on the customer or a teammate.', '', ''],
         'escalated'  => ['No escalated chats.', 'Chats that need a manager show up here.', '', ''],

@@ -176,24 +176,23 @@ function channels_stale_banner_html(int $companyId, int $staleHours = 6, bool $s
         $hrs = (int)floor($s['minutes_since'] / 60);
         $mins = (int)$s['minutes_since'] % 60;
         $ago = $hrs > 0 ? ($hrs . 'h ' . $mins . 'm') : ($mins . 'm');
-        $lines[] = '<strong>' . htmlspecialchars((string)$s['name'], ENT_QUOTES, 'UTF-8')
-                 . '</strong> <span style="opacity:.75;">(' . htmlspecialchars((string)$s['provider'], ENT_QUOTES, 'UTF-8') . ')</span>'
-                 . ' — last inbound <strong>' . $ago . '</strong> ago';
+        $lines[] = '<strong>' . htmlspecialchars((string)$s['name'], ENT_QUOTES, 'UTF-8') . '</strong>'
+                 . ': no new messages for ' . $ago;
     }
     $body = implode('<br>', $lines);
 
-    return '<div class="alert-stale-channels" style="margin: 0 0 12px 0; padding: 12px 14px;'
-         . ' background: #fef2f2; border: 1px solid #fca5a5; border-radius: 10px;'
-         . ' color: #7f1d1d; font-size: 13.5px; line-height: 1.5;">'
-         . '<div style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">'
-         . '<span style="font-size:22px; line-height:1;">⚠️</span>'
-         . '<div style="flex:1; min-width:0;">'
-         . '<strong style="color:#991b1b;">Channel silence detected — messages may be stuck at the gateway.</strong><br>'
+    // Amber, not red: a quiet number is often just a quiet day. The
+    // technical checks live on the Channel health page.
+    return '<div class="alert-stale-channels" role="status" style="margin: 0 0 12px 0; padding: 10px 14px;'
+         . ' background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px;'
+         . ' color: #78350f; font-size: 13.5px; line-height: 1.5;">'
+         . '<strong>No new WhatsApp messages for a while.</strong> '
+         . 'If you expected some, the number may need reconnecting.<br>'
          . $body . '<br>'
-         . '<span style="color:#7c2d12;">Check the provider dashboard: WhatsApp Cloud API webhook status, Evolution QR reconnect, or aiserve_chatbot delivery queue. '
-         . ($showHealthLink ? '<a href="/admin/channels_health.php" style="color:#991b1b;">Run health checks →</a>' : 'Ask your workspace owner or manager to check the channel.')
-         . '</span>'
-         . '</div></div></div>';
+         . ($showHealthLink
+             ? '<a href="/admin/channels_health.php" style="color:#78350f; font-weight:600;">Check the connection</a>'
+             : 'Ask your workspace owner or manager to check the number.')
+         . '</div>';
 }
 
 /**

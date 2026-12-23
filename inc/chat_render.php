@@ -163,9 +163,32 @@ function message_bubble_html(array $m): string
                . delivery_ticks((string)$m['status']) . '</span>';
     }
     if ($m['status'] === 'failed' && !empty($m['error_message'])) {
+        // Plain words in the bubble; the technical reason stays in the
+        // tooltip for whoever needs to fix it.
         $html .= '<span class="msg-error" title="' . e((string)$m['error_message']) . '">· '
-               . e((string)$m['error_message']) . '</span>';
+               . e(chat_send_error_plain((string)$m['error_message'])) . '</span>';
     }
     $html .= '</div></div></div>';
     return $html;
+}
+
+/**
+ * Turn a provider's send error into a short line an agent can act on.
+ */
+function chat_send_error_plain(string $raw): string
+{
+    $r = strtolower($raw);
+    if (str_contains($r, 'not configured')) {
+        return 'Not sent: this WhatsApp number wasn\'t connected at the time.';
+    }
+    if (str_contains($r, '24-hour') || str_contains($r, '24 hour') || str_contains($r, 're-engagement') || str_contains($r, '131047')) {
+        return 'Not sent: the 24-hour reply window had closed. Send a template instead.';
+    }
+    if (str_contains($r, 'connection closed') || str_contains($r, 'disconnected') || str_contains($r, 'not connected')) {
+        return 'Not sent: the WhatsApp number was disconnected. Ask your workspace owner to reconnect it.';
+    }
+    if (str_contains($r, 'timed out') || str_contains($r, 'timeout') || str_contains($r, 'could not resolve') || str_contains($r, 'curl')) {
+        return 'Not sent: the connection to WhatsApp failed. Try sending again.';
+    }
+    return 'Not sent. Try sending again.';
 }

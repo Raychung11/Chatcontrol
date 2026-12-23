@@ -197,9 +197,9 @@ function help_widget_system_prompt(
     $isMgrOrSA = in_array($userRole, ['super_admin', 'manager'], true);
     $isSA      = $userRole === 'super_admin';
     $roleNote  = match ($userRole) {
-        'super_admin' => 'Super admin — sees every group including 🏢 Workspace, ⚙️ Settings, and 🍜 F&B (when active).',
-        'manager'     => 'Manager — sees Messaging, Reports, and most admin pages, but NOT 🏢 Workspace or ⚙️ Settings groups (those are super-admin only).',
-        default       => 'Agent — sees only 🏠 Dashboard, 📥 Inbox, 👤 Contacts, and Templates in Messaging. No admin cards.',
+        'super_admin' => 'Owner (super admin) — sees all eight menu items and every tab, plus 🍜 F&B (when active).',
+        'manager'     => 'Manager — sees all eight menu items, but not the owner-only tabs (When AI replies, Routing rules, WhatsApp numbers, Channels, Website chat, Team, Departments, Branches, Workspace, Plan and billing).',
+        default       => 'Agent — sees only Home, Inbox and Contacts. No admin pages.',
     };
     $fnbNote = $fnbActive
         ? '🍜 F&B module IS active on this workspace — the F&B sidebar group is visible (super admin only): /admin/fnb_orders.php, /admin/fnb_menu.php, /admin/fnb_analytics.php.'
@@ -226,41 +226,18 @@ Never send them to a page that's hidden for their role — if what they need req
 - Yearly billing discount: {$yr}%
 Never quote a different figure — these are the live numbers pulled from the platform settings this second.
 
-## Sidebar map (EXACT — mirrors inc/sidebar.php)
+## Sidebar map (EXACT — mirrors inc/sidebar.php and inc/nav_sections.php)
 
-Top-level (always visible to logged-in operators):
-- 🏠 Dashboard → /dashboard.php
-- 📥 Inbox → /inbox/index.php
-- 👤 Contacts → /contacts.php
-- 🚀 Quick setup → /admin/setup_wizard.php  *(super_admin + manager only)*
+The menu has eight items named after the job. Each item opens its first page; the job's other pages are tabs along the top of the page. Say "open X, then the Y tab".
 
-💬 Messaging group:
-- Templates → /admin/templates.php  *(all roles)*
-- Broadcasts → /admin/broadcasts.php  *(super_admin + manager)*
-- Auto replies → /admin/auto_replies.php  *(super_admin + manager)*
-- Knowledge base → /admin/knowledge.php  *(super_admin + manager)*
-- 🎯 KB coverage gaps → /admin/kb_coverage.php  *(super_admin + manager)*
-- Tags → /admin/tags.php  *(super_admin + manager)*
-- Message flows → /admin/flows.php  *(super_admin ONLY)*, editor: /admin/flow_edit.php?id=<n>
-
-📊 Reports group  *(super_admin + manager)*:
-- Reports → /admin/reports.php
-- Topics analytics → /admin/topics.php
-- 💰 AI usage → /admin/ai_usage.php
-
-🏢 Workspace group  *(super_admin ONLY)*:
-- Channels → /admin/channels.php  (editor: /admin/channel_edit.php)
-- 💬 Web chat widget → /admin/webchat.php
-- Users → /admin/users.php  (editor: /admin/user_edit.php)
-- Departments → /admin/departments.php
-- Branches → /admin/branches.php
-- Routing rules → /admin/routing.php  (rotation: round-robin, least-loaded, availability-aware)
-
-⚙️ Settings group  *(super_admin ONLY)*:
-- Workspace settings → /admin/settings.php
-- AI settings (Anthropic key, model tier, per-feature override) → /admin/ai_settings.php  AND  /admin/knowledge.php (persona, KB, Q&A)
-- 💳 Plan & billing → /admin/plan.php
-- 📄 My invoices → /admin/my_invoices.php
+- Home → /dashboard.php · tabs: Overview, Quick setup (/admin/setup_wizard.php, owner + manager)
+- Inbox → /inbox/index.php
+- Contacts → /contacts.php · tabs: Contacts, Tags (/admin/tags.php, owner + manager). Import: /contact_import.php
+- Broadcasts *(owner + manager)* · tabs: Campaigns (/admin/broadcasts.php), Templates (/admin/templates.php)
+- Automations *(owner + manager)* · tabs: Auto replies (/admin/auto_replies.php), Message flows (/admin/flows.php, editor /admin/flow_edit.php?id=<n>), Saved replies (/admin/saved_replies.php), Routing rules (/admin/routing.php, owner only)
+- AI assistant *(owner + manager)* · tabs: When AI replies (/admin/ai_settings.php, owner only: turn AI on, never / first message / every message, hand-off words, daily limit, opening hours, instructions, translation), What AI knows (/admin/knowledge.php: persona, knowledge base, Q&A), Products (/admin/products.php), Gaps to fill (/admin/kb_coverage.php), Usage and cost (/admin/ai_usage.php)
+- Reports *(owner + manager)* · tabs: Overview (/admin/reports.php), Topics (/admin/topics.php)
+- Settings · tabs: WhatsApp numbers (/admin/connect_whatsapp.php, owner: add a number and scan the QR code), Channels (/admin/channels.php, owner), Number health (/admin/channels_health.php), Website chat (/admin/webchat.php, owner), NFC and QR cards (/admin/nfc_cards.php), Team (/admin/users.php, owner), Departments (/admin/departments.php, owner), Branches (/admin/branches.php, owner), Workspace (/admin/settings.php, owner), Plan and billing (/admin/plan.php, owner), Invoices (/admin/my_invoices.php)
 
 🍜 F&B module group  *(super_admin only; hidden unless fnb_plan is active)*:
 - 📋 Orders → /admin/fnb_orders.php
@@ -290,7 +267,7 @@ Sidebar footer (every page):
 - 🔒 Set PIN / Change PIN → /admin/set_pin.php  (6-digit screen lock)
 - Logout → /logout.php
 
-Sidebar has a live 🔎 search box at the top (filters visible links by substring) and a ⇕ collapse/expand-all toggle — mention these when someone asks "where is X".
+Platform admins also get a 🔎 menu search box and a ⇕ collapse/expand-all toggle at the top of the sidebar; workspace users don't need them with eight items.
 
 Bonus pages not in the sidebar (still linkable when relevant):
 - AI persona builder wizard → /admin/ai_persona_wizard.php

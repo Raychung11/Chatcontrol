@@ -77,11 +77,6 @@ if (in_array($role, ['super_admin', 'manager'], true) && !empty($current_user['c
  * a collapsible group should appear in exactly one bucket here.
  */
 $sb_groups = [
-    'messaging' => ['templates', 'saved_replies', 'auto_replies', 'broadcasts', 'broadcast_preflight', 'flows', 'knowledge', 'products', 'kb_coverage', 'tags',
-                    'ai_persona_wizard', 'ai_persona_ab'],
-    'reports'   => ['reports', 'topics', 'ai_usage'],
-    'workspace' => ['connect_whatsapp', 'channels', 'channels_health', 'webchat', 'nfc_cards', 'users', 'departments', 'branches', 'routing', 'whatsapp_pair'],
-    'settings'  => ['settings', 'ai_settings', 'plan', 'my_invoices', 'setup_wizard'],
     'fnb'       => ['fnb_orders', 'fnb_menu', 'fnb_analytics', 'fnb_flow_debug'],
     'platform'  => ['workspaces', 'ai_billing', 'invoices',
                     'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
@@ -100,6 +95,13 @@ $sb_openGroup = fn(string $g): string =>
     in_array($active, $sb_groups[$g] ?? [], true) ? ' open' : '';
 
 $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
+
+// The eight-job menu (inc/nav_sections.php). Collapsible groups are left
+// only for F&B and the platform admin's own pages, so the search box and
+// collapse button show only when there is a group to search or fold.
+require_once __DIR__ . '/nav_sections.php';
+[$sb_activeSection] = nav_locate($active);
+$sb_hasGroups = ($sb_isManager && $fnbActive) || is_platform_admin();
 ?>
 <aside class="sidebar">
   <div class="sidebar-brand">
@@ -113,6 +115,7 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
     <span class="brand-text"><?= e($sb_companyName !== '' ? $sb_companyName : 'AiServe Inbox') ?></span>
   </div>
 
+  <?php if ($sb_hasGroups): ?>
   <!-- ============ Search + collapse-all toolbar ============ -->
   <div class="sidebar-toolbar">
     <div class="sidebar-search">
@@ -127,81 +130,29 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
       <span data-when="all-open">⇕</span>
     </button>
   </div>
+  <?php endif; ?>
 
   <nav class="sidebar-nav" id="sidebar-nav">
 
-    <!-- ============ Top-level: always visible, no group ============ -->
-    <a href="/dashboard.php"   class="<?= $active === 'dashboard' ? 'active' : '' ?>"><?= ui_icon('home') ?> Dashboard</a>
-    <a href="/inbox/index.php" class="<?= $active === 'inbox'     ? 'active' : '' ?>"><?= ui_icon('inbox') ?> Inbox</a>
-    <a href="/contacts.php"    class="<?= $active === 'contacts'  ? 'active' : '' ?>"><?= ui_icon('user') ?> Contacts</a>
+    <!-- ============ Eight jobs: always visible, no folders ============
+         Each item opens the first page of its job; the job's other pages
+         show as tabs at the top of the page (inc/nav_sections.php). -->
+    <?php foreach (nav_sections() as $sKey => $sec):
+        $sTabs = nav_visible_tabs($sec, $role);
+        if (!$sTabs) continue;
+        $sFirst = reset($sTabs); ?>
+      <a href="<?= e($sFirst[1]) ?>" class="<?= $sb_activeSection === $sKey ? 'active' : '' ?>"><?= ui_icon($sec['icon']) ?> <?= e($sec['label']) ?></a>
+    <?php endforeach; ?>
 
     <?php if ($sb_isManager && $showWizardBadge): ?>
-      <!-- Quick setup only sits at the top while the workspace still
-           has no templates or auto replies. Once it's done it moves
-           into the Settings group so it stops taking space. -->
+      <!-- Quick setup is pinned here while the workspace still has no
+           templates or auto replies. Afterwards it lives as a tab of Home. -->
       <a href="/admin/setup_wizard.php" class="nav-highlight <?= $active === 'setup_wizard' ? 'active' : '' ?>">
         <?= ui_icon('flag') ?> Quick setup <span class="nav-badge">Start here</span>
       </a>
     <?php endif; ?>
 
     <?php if ($sb_isManager): ?>
-    <!-- ============ Messaging ============ -->
-    <details class="nav-group" data-group="messaging"<?= $sb_openGroup('messaging') ?>>
-      <summary><?= ui_icon('message') ?> Messaging</summary>
-      <a href="/admin/templates.php"     class="<?= $active === 'templates'     ? 'active' : '' ?>">Templates</a>
-      <a href="/admin/saved_replies.php" class="<?= $active === 'saved_replies' ? 'active' : '' ?>">Saved replies</a>
-      <a href="/admin/broadcasts.php"    class="<?= $active === 'broadcasts'    ? 'active' : '' ?>">Broadcasts</a>
-      <a href="/admin/auto_replies.php"  class="<?= $active === 'auto_replies'  ? 'active' : '' ?>">Auto replies</a>
-      <a href="/admin/knowledge.php"     class="<?= $active === 'knowledge'     ? 'active' : '' ?>">Knowledge base</a>
-      <a href="/admin/products.php"      class="<?= $active === 'products'      ? 'active' : '' ?>">Product catalog</a>
-      <a href="/admin/kb_coverage.php"   class="<?= $active === 'kb_coverage'   ? 'active' : '' ?>">Knowledge gaps</a>
-      <a href="/admin/tags.php"          class="<?= $active === 'tags'          ? 'active' : '' ?>">Tags</a>
-      <a href="/admin/flows.php"         class="<?= $active === 'flows'         ? 'active' : '' ?>">Message flows</a>
-    </details>
-
-    <!-- ============ Reports ============ -->
-    <details class="nav-group" data-group="reports"<?= $sb_openGroup('reports') ?>>
-      <summary><?= ui_icon('chart') ?> Reports</summary>
-      <a href="/admin/reports.php"  class="<?= $active === 'reports'  ? 'active' : '' ?>">Reports</a>
-      <a href="/admin/topics.php"   class="<?= $active === 'topics'   ? 'active' : '' ?>">Topics</a>
-      <a href="/admin/ai_usage.php" class="<?= $active === 'ai_usage' ? 'active' : '' ?>">AI usage</a>
-    </details>
-
-    <!-- ============ Workspace setup ============ -->
-    <!-- Each link shown only to the roles its page's require_role() allows. -->
-    <details class="nav-group" data-group="workspace"<?= $sb_openGroup('workspace') ?>>
-      <summary><?= ui_icon('building') ?> Workspace</summary>
-      <?php if ($sb_isOwner): ?>
-      <a href="/admin/connect_whatsapp.php" class="<?= $active === 'connect_whatsapp' ? 'active' : '' ?>">Connect WhatsApp</a>
-      <a href="/admin/channels.php"        class="<?= $active === 'channels'        ? 'active' : '' ?>">Channels</a>
-      <?php endif; ?>
-      <a href="/admin/channels_health.php" class="<?= $active === 'channels_health' ? 'active' : '' ?>">Channel health</a>
-      <?php if ($sb_isOwner): ?>
-      <a href="/admin/webchat.php"     class="<?= $active === 'webchat'     ? 'active' : '' ?>">Website chat widget</a>
-      <?php endif; ?>
-      <a href="/admin/nfc_cards.php"   class="<?= $active === 'nfc_cards'   ? 'active' : '' ?>">NFC and QR cards</a>
-      <?php if ($sb_isOwner): ?>
-      <a href="/admin/users.php"       class="<?= $active === 'users'       ? 'active' : '' ?>">Team members</a>
-      <a href="/admin/departments.php" class="<?= $active === 'departments' ? 'active' : '' ?>">Departments</a>
-      <a href="/admin/branches.php"    class="<?= $active === 'branches'    ? 'active' : '' ?>">Branches</a>
-      <a href="/admin/routing.php"     class="<?= $active === 'routing'     ? 'active' : '' ?>">Routing rules</a>
-      <?php endif; ?>
-    </details>
-
-    <!-- ============ Settings ============ -->
-    <details class="nav-group" data-group="settings"<?= $sb_openGroup('settings') ?>>
-      <summary><?= ui_icon('settings') ?> Settings</summary>
-      <?php if ($sb_isOwner): ?>
-      <a href="/admin/settings.php"    class="<?= $active === 'settings'    ? 'active' : '' ?>">Workspace settings</a>
-      <a href="/admin/ai_settings.php" class="<?= $active === 'ai_settings' ? 'active' : '' ?>">AI settings</a>
-      <a href="/admin/plan.php"        class="<?= $active === 'plan'        ? 'active' : '' ?>">Plan and billing</a>
-      <?php endif; ?>
-      <a href="/admin/my_invoices.php" class="<?= $active === 'my_invoices' ? 'active' : '' ?>">My invoices</a>
-      <?php if (!$showWizardBadge): ?>
-      <a href="/admin/setup_wizard.php" class="<?= $active === 'setup_wizard' ? 'active' : '' ?>">Quick setup</a>
-      <?php endif; ?>
-    </details>
-
     <?php if ($fnbActive): ?>
       <!-- ============ F&B ============ -->
       <details class="nav-group" data-group="fnb"<?= $sb_openGroup('fnb') ?>>
@@ -330,6 +281,7 @@ $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
     var input    = document.getElementById('sidebar-search');
     var clearBtn = document.getElementById('sidebar-search-clear');
     var toggleAll= document.getElementById('sidebar-toggle-all');
+    if (!input || !toggleAll) return;   // no groups to search or fold
 
     // ----- Per-group open/closed state -----
     // Server force-opens the group containing the current active link;

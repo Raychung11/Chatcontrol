@@ -68,5 +68,21 @@ check('no log_activity(0, ...) left', $bad === 0);
 // 8. Help bot no longer sends people to the old pairing page.
 check('help bot points to connect_whatsapp', !str_contains(file_get_contents(__DIR__ . '/../api/help_widget.php'), 'whatsapp_pair.php'));
 
+
+// 9. Retired pages send people to their replacement.
+$root = __DIR__ . '/../';
+check('pairing page redirects to Connect WhatsApp', str_contains(file_get_contents($root . 'admin/whatsapp_pair.php'), "Location: /admin/connect_whatsapp.php"));
+check('mail test redirects to Mail settings', str_contains(file_get_contents($root . 'admin/mail_test.php'), "Location: /admin/mail_settings.php#test"));
+check('mail settings has the Send test box', str_contains(file_get_contents($root . 'admin/mail_settings.php'), "value=\"send_test\""));
+
+// 10. Duplicates removed.
+check('seat pricing has no broadcast fields', !str_contains(file_get_contents($root . 'admin/pricing.php'), "'broadcast_"));
+check('legal page has no operator fields', !str_contains(file_get_contents($root . 'admin/legal.php'), "'operator_"));
+
+// 11. Menu: no Mail test or old Webhook log item, Bridge tools under Support.
+$sb = file_get_contents($root . 'inc/sidebar.php');
+check('menu drops Mail test', !str_contains($sb, '/admin/mail_test.php'));
+check('menu has Bridge tools under support', str_contains($sb, "'support'   => ['channels_debug', 'webhook_log', 'evolution_connect'"));
+
 echo $fails === 0 ? "ALL OK\n" : "$fails FAILED\n";
 exit($fails === 0 ? 0 : 1);

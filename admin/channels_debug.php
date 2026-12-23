@@ -15,6 +15,7 @@
  * we don't inject phantom messages into the inbox.
  */
 require_once __DIR__ . '/../inc/layout.php';
+require_once __DIR__ . '/../inc/channel_tools_tabs.php';
 require_once __DIR__ . '/../inc/channels.php';
 
 $current_user = require_login();
@@ -187,7 +188,8 @@ $base = defined('APP_BASE_URL') && APP_BASE_URL !== ''
     ? rtrim((string)APP_BASE_URL, '/')
     : ((!empty($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? ''));
 
-layout_start($current_user, 'Channels · Health', 'channels_debug');
+layout_start($current_user, 'Channels health', 'channels_debug');
+echo channel_tools_tabs_html('channels_debug');
 ?>
 <style>
 .ch-kpi-row { display:grid; gap:10px; margin-bottom:14px; grid-template-columns:repeat(5,1fr); }

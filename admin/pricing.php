@@ -66,44 +66,12 @@ $fields = [
         'hint'  => 'Shown in the public pricing FAQ under "Can I change plans later?".',
     ],
 
-    // --- Broadcast metering (phase 30) --------------------------------
-    'broadcast_free_limit' => [
-        'label' => 'Broadcast free tier: monthly recipient limit',
-        'type'  => 'number',
-        'hint'  => 'Every workspace on the FREE broadcast plan can send this many recipients per calendar month at no extra charge. One recipient = one billable send. Default 1000.',
-        'step'  => '1',
-    ],
-    'broadcast_paid_limit' => [
-        'label' => 'Broadcast paid tier: monthly recipient limit',
-        'type'  => 'number',
-        'hint'  => 'Workspaces on the PAID broadcast plan can send up to this many recipients per calendar month. Default 10000.',
-        'step'  => '1',
-    ],
-    'broadcast_paid_price' => [
-        'label' => 'Broadcast paid tier: monthly price',
-        'type'  => 'number',
-        'hint'  => 'Flat monthly price for the paid broadcast plan. In the same currency as the seat pricing above.',
-        'step'  => '0.01',
-    ],
-    'broadcast_yearly_discount_pct' => [
-        'label' => 'Yearly billing discount (%)',
-        'type'  => 'number',
-        'hint'  => 'Discount applied when a workspace picks yearly billing. e.g. 20 means 12 months for the price of 9.6. Display-only — actual billing happens out-of-band.',
-        'step'  => '1',
-        'max_value' => 100,
-    ],
-    'broadcast_payg_per_recipient' => [
-        'label' => 'Pay-as-you-go: price per recipient',
-        'type'  => 'number',
-        'hint'  => 'Rate charged per recipient send on the PAYG plan. No monthly cap. Displayed in the same currency as above.',
-        'step'  => '0.01',
-    ],
     'pricing_ai_cost_model' => [
         'label'   => 'How AI usage is billed (public wording)',
         'type'    => 'select',
         'options' => [
             'managed' => 'We run the AI and bill usage at cost + margin',
-            'byok'    => 'Customers bring their own Anthropic key (no markup)',
+            'byok'    => 'Customers bring their own AI key, Claude or ChatGPT (no markup)',
         ],
         'hint'    => 'Sets the one AI-cost sentence used on the home page and the pricing FAQ, so they always agree.',
     ],
@@ -123,7 +91,7 @@ $loaded  = platform_settings_load($db);
 $current = $loaded['rows'];
 if ($loaded['err'] && !$err) $err = $loaded['err'];
 
-layout_start($current_user, 'Platform pricing', 'pricing');
+layout_start($current_user, 'Seat pricing', 'pricing');
 ?>
 <div class="card">
   <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
@@ -133,8 +101,9 @@ layout_start($current_user, 'Platform pricing', 'pricing');
     These values drive <a href="/pricing.php" target="_blank">/pricing.php</a>,
     the plan radios on <a href="/register.php" target="_blank">/register.php</a>,
     and the plans block on the landing page. Changes are live immediately —
-    no deploy needed. Looking for operator details, refund policy, or legal
-    page dates? They moved to <a href="/admin/legal.php">Legal &amp; operator</a>.
+    no deploy needed. Broadcast plan prices are on
+    <a href="/admin/broadcast_pricing.php">Broadcast pricing</a>; legal page dates and
+    refund terms are on <a href="/admin/legal.php">Legal text</a>.
   </p>
 
   <form method="post" class="form-grid">

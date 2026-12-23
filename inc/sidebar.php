@@ -82,9 +82,8 @@ $sb_groups = [
     'platform'  => ['workspaces', 'ai_billing', 'invoices',
                     'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
                     'broadcast_credits',
-                    'pricing', 'legal', 'branding',
-                    'evolution_connect'],
-    'support'   => ['channels_debug', 'mail_test', 'webhook_log', 'connection_debug'],
+                    'pricing', 'legal', 'branding'],
+    'support'   => ['channels_debug', 'webhook_log', 'evolution_connect', 'connection_debug'],
 ];
 // Support tools (logs, debug pages) get their own group. Platform admins
 // see it always; while impersonating a workspace it holds just the
@@ -190,7 +189,6 @@ $sb_hasGroups = ($sb_isManager && ($fnbActive || $remindersActive)) || is_platfo
         <a href="/admin/branding.php"           class="<?= $active === 'branding'           ? 'active' : '' ?>">Branding and icon</a>
         <a href="/admin/mail_settings.php"      class="<?= $active === 'mail_settings'      ? 'active' : '' ?>">Mail settings</a>
         <a href="/admin/evolution_defaults.php" class="<?= $active === 'evolution_defaults' ? 'active' : '' ?>">WhatsApp bridge defaults</a>
-        <a href="/admin/evolution_connect.php"  class="<?= $active === 'evolution_connect'  ? 'active' : '' ?>">Connect WhatsApp</a>
       </details>
     <?php endif; ?>
 
@@ -202,10 +200,11 @@ $sb_hasGroups = ($sb_isManager && ($fnbActive || $remindersActive)) || is_platfo
       <details class="nav-group nav-group-support" data-group="support"<?= $sb_openGroup('support') ?>>
         <summary><?= ui_icon('wrench') ?> Support tools</summary>
         <?php if (!is_impersonating()): ?>
-        <a href="/admin/channels_debug.php" class="<?= $active === 'channels_debug' ? 'active' : '' ?>">All channels health</a>
-        <a href="/admin/mail_test.php"      class="<?= $active === 'mail_test'      ? 'active' : '' ?>">Mail test</a>
+        <a href="/admin/channels_debug.php" class="<?= in_array($active, ['channels_debug', 'webhook_log'], true) ? 'active' : '' ?>">Channels health and events</a>
+        <a href="/admin/evolution_connect.php" class="<?= $active === 'evolution_connect' ? 'active' : '' ?>">WhatsApp Bridge tools</a>
+        <?php else: ?>
+        <a href="/admin/webhook_log.php"      class="<?= $active === 'webhook_log'      ? 'active' : '' ?>">Webhook events</a>
         <?php endif; ?>
-        <a href="/admin/webhook_log.php"      class="<?= $active === 'webhook_log'      ? 'active' : '' ?>">Webhook log</a>
         <a href="/admin/connection_debug.php" class="<?= $active === 'connection_debug' ? 'active' : '' ?>">Connection check</a>
       </details>
     <?php endif; ?>

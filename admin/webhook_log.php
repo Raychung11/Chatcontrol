@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../inc/layout.php';
+require_once __DIR__ . '/../inc/channel_tools_tabs.php';
 
 $current_user = require_role(['super_admin']);
 if (!is_platform_admin()) {
@@ -152,7 +153,8 @@ if ((int)$counts['events_errors_24h'] > 0) {
     $problems[] = 'Some webhook POSTs returned errors below. Expand them to see what went wrong.';
 }
 
-layout_start($current_user, 'Webhook diagnostics', 'webhook_log');
+layout_start($current_user, 'Webhook events', 'webhook_log');
+echo channel_tools_tabs_html('webhook_log');
 ?>
 
 <?php if ($createNotice): ?>

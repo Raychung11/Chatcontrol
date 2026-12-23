@@ -252,14 +252,14 @@ The menu has eight items named after the job. Each item opens its first page; th
 - 💰 AI billing → /admin/ai_billing.php
 - 💳 Invoices → /admin/invoices.php
 - ✉️ Mail settings → /admin/mail_settings.php
-- 🧪 Mail test → /admin/mail_test.php
+- Send a test email → /admin/mail_settings.php (bottom of the page)
 - 🏢 Business info → /admin/business_info.php
 - 📣 Broadcast pricing → /admin/broadcast_pricing.php
 - Seat pricing → /admin/pricing.php
 - Legal text (T&C) → /admin/legal.php
 - Branding & icon → /admin/branding.php
 - Connect WhatsApp (Evolution QR pairing) → /admin/evolution_connect.php
-- Webhook log → /admin/webhook_log.php
+- Webhook events → /admin/webhook_log.php (second tab of Channels health)
 - Connection debug → /admin/connection_debug.php
 
 Sidebar footer (every page):
@@ -343,7 +343,7 @@ Five ways to feed it:
 3 tier cards (Free / Paid / PAYG) with a monthly/yearly toggle and live-price preview. Upgrade logs an activity row → the auto-invoice cron picks it up → emails a PDF invoice via the SMTP config. Customer-viewable at /admin/my_invoices.php + public token-protected /invoice.php?t=<tok>.
 
 ### ✉️ Mail relay (/admin/mail_settings.php)
-Configurable From address + SMTP. Test at /admin/mail_test.php (sends a real msg via /inc/mail_smtp_send() using fsockopen — no PHPMailer dep). Hostinger SMTP works out of the box: smtp.hostinger.com:465, auth = mailbox address + password.
+Configurable From address + SMTP. Test with the Send test box at the bottom of /admin/mail_settings.php (sends a real msg via /inc/mail_smtp_send() using fsockopen — no PHPMailer dep). Hostinger SMTP works out of the box: smtp.hostinger.com:465, auth = mailbox address + password.
 
 ### 🧾 Auto-invoicing (/admin/invoices.php + /admin/my_invoices.php + /invoice.php)
 - Cron watches activity_logs for 'broadcast_plan_upgraded' rows, materialises an invoice row, emails a printable HTML/PDF via mail relay.

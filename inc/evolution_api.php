@@ -10,7 +10,7 @@
  * Provides parity with whatsapp_api.php for the operations the portal needs:
  *   - sendText / sendMedia
  *   - createInstance / setWebhook
- *   - getQR / connectionState (used by /admin/whatsapp_pair.php)
+ *   - getQR / connectionState (used by /admin/connect_whatsapp.php via evolution_connect.php)
  */
 
 require_once __DIR__ . '/helpers.php';
@@ -259,7 +259,7 @@ function evolution_normalize_send_result(array $r): array
 }
 
 // =============================================================
-// Instance management (used by /admin/whatsapp_pair.php)
+// Instance management (used by /admin/connect_whatsapp.php via evolution_connect.php)
 // =============================================================
 
 /**

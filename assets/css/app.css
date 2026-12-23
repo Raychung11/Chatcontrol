@@ -2272,6 +2272,9 @@ body.settings-tabbed .settings-panel.mt-20 { margin-top: 0; }
 .ai-card h2 { margin: 0; font-size: 17px; }
 .ai-card h3 { margin: 6px 0 0; font-size: 14px; }
 .ai-card label { display: flex; flex-direction: column; gap: 4px; }
+/* The key box and model line of the AI that isn't picked are hidden;
+   the flex rule above would otherwise override the hidden attribute. */
+.ai-card [hidden] { display: none !important; }
 .ai-switch, .ai-option {
   flex-direction: row !important; gap: 10px !important; align-items: flex-start;
   padding: 10px 12px; border: 1px solid var(--c-border); border-radius: var(--radius-md); cursor: pointer;

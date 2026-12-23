@@ -143,8 +143,9 @@ $tierInfo = [
 ];
 $priceOf = function (string $model): string {
     $p = ai_price_per_million_usd($model);
-    return 'US$' . rtrim(rtrim(number_format($p['input'], 2), '0'), '.') . ' in / US$'
-         . rtrim(rtrim(number_format($p['output'], 2), '0'), '.') . ' out per 1M tokens';
+    // Whole dollars stay short (US$2); anything with cents shows both digits (US$0.10).
+    $fmt = fn(float $v): string => floor($v) == $v ? number_format($v, 0) : number_format($v, 2);
+    return 'US$' . $fmt($p['input']) . ' in / US$' . $fmt($p['output']) . ' out per 1M tokens';
 };
 
 layout_start($current_user, 'AI assistant', 'ai_settings');

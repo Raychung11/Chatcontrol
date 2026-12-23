@@ -247,10 +247,14 @@ if ($staleNow):
           </td>
         </tr>
         <?php
-          // Show the webhook URL under any channel that has a stale-ingestion
-          // warning, so the operator can copy + re-paste into the provider's
-          // dashboard in one place without leaving this page.
-          $isStale = $lastInTs && $mins > 60 * 6;
+          // Show the webhook URL under an active WhatsApp channel that has
+          // had no inbound for over a day, so the operator can copy +
+          // re-paste it into the provider's dashboard without leaving this
+          // page. Turned-off channels and website chat (no webhook) are
+          // skipped, and quiet hours or a quiet night don't trigger it.
+          $isWhatsApp = in_array((string)$c['provider'], ['evolution', 'aiserve_chatbot', 'cloud_api'], true);
+          $isStale = $c['status'] === 'active' && $isWhatsApp
+              && $lastInTs && $mins > 60 * 24;
           if ($isStale && !empty($c['webhook_token'])):
             $endpoint = match ($c['provider']) {
                 'evolution', 'aiserve_chatbot' => '/webhook/evolution.php',

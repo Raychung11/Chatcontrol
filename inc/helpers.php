@@ -482,6 +482,23 @@ function fnb_module_active(int $companyId): bool
     }
 }
 
+/**
+ * True when the platform admin has switched the Payment reminders add-on
+ * on for this workspace (phase 67). False if the column doesn't exist yet.
+ */
+function reminders_module_active(int $companyId): bool
+{
+    static $cache = [];
+    if (array_key_exists($companyId, $cache)) return $cache[$companyId];
+    try {
+        $s = aiserve_db()->prepare('SELECT reminders_plan FROM companies WHERE id = ? LIMIT 1');
+        $s->execute([$companyId]);
+        return $cache[$companyId] = ((string)($s->fetchColumn() ?: 'none')) === 'active';
+    } catch (Throwable $e) {
+        return $cache[$companyId] = false;   // column missing = migration not run yet
+    }
+}
+
 function plan_seat_limit(string $plan): int
 {
     $p = pricing_get();

@@ -102,7 +102,7 @@ layout_start($current_user, '🩺 Channels health', 'channels_health');
 </div>
 
 <?php
-$staleNow = channels_stale_ingestion($companyId, 6);
+$staleNow = channels_stale_ingestion($companyId, 24);
 if ($staleNow):
 ?>
   <div class="alert alert-error" style="margin-bottom:14px;">

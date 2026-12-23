@@ -289,7 +289,7 @@ layout_start($current_user, 'Dashboard', 'dashboard');
 // "channel silently stopped receiving messages" case at the top of
 // the boss's dashboard so gateway outages get spotted BEFORE the
 // operations team notices the drop in conversations.
-echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ?? '', ['super_admin', 'manager'], true));
+echo channels_stale_banner_html($companyId, 24, in_array($current_user['role'] ?? '', ['super_admin', 'manager'], true));
 ?>
 
 <style>

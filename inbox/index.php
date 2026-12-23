@@ -53,7 +53,7 @@ layout_start($current_user, 'Inbox', 'inbox');
 // operator sees a red banner before they even start scanning the
 // conversation list. The moment "we haven't gotten a lead in half a
 // day" turns from a customer complaint into a self-diagnosable event.
-echo channels_stale_banner_html($companyId, 6, in_array($current_user['role'] ?? '', ['super_admin', 'manager'], true));
+echo channels_stale_banner_html($companyId, 24, in_array($current_user['role'] ?? '', ['super_admin', 'manager'], true));
 ?>
 <div class="inbox-shell"
      data-poll-scope="inbox"

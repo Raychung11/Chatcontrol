@@ -285,7 +285,7 @@ function ai_can_spend(int $companyId): bool
 function ai_chatbot_plan_badge(string $plan): string
 {
     $map = [
-        'none' => ['Disabled', '#94A3B8'],
+        'none' => ['Not billed', '#94A3B8'],
         'payg' => ['PAYG',     '#0072B2'],
         'paid' => ['Paid',     '#16A34A'],
     ];

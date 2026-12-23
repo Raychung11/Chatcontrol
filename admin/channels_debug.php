@@ -15,6 +15,7 @@
  * we don't inject phantom messages into the inbox.
  */
 require_once __DIR__ . '/../inc/layout.php';
+require_once __DIR__ . '/../inc/channel_tools_tabs.php';
 require_once __DIR__ . '/../inc/channels.php';
 
 $current_user = require_login();
@@ -24,6 +25,17 @@ if (!is_platform_admin()) {
 }
 
 $db = aiserve_db();
+
+/** The webhook each provider's traffic arrives at (same map as channels_health.php). */
+function channels_debug_endpoint(string $provider): string
+{
+    return match ($provider) {
+        'evolution', 'aiserve_chatbot'        => '/webhook/evolution.php',
+        'facebook_page', 'instagram_business' => '/webhook/meta.php',
+        'web_chat'                            => '/chat.php',   // a widget, not a webhook
+        default                               => '/webhook/whatsapp.php',
+    };
+}
 
 // -------------------- Test-endpoint action --------------------
 $testResult = null;
@@ -45,11 +57,7 @@ if (is_post() && ($_POST['action'] ?? '') === 'test') {
         //    challenge if the workspace's verify_token matches.
         //  - web_chat is a widget, not a webhook — skipped upstream by
         //    the UI, so we don't reach here in practice.
-        $endpoint = match ($provider) {
-            'evolution', 'aiserve_chatbot' => '/webhook/evolution.php',
-            'web_chat'                     => '/chat.php',
-            default                        => '/webhook/whatsapp.php',
-        };
+        $endpoint = channels_debug_endpoint($provider);
 
         $base = defined('APP_BASE_URL') && APP_BASE_URL !== ''
             ? rtrim((string)APP_BASE_URL, '/')
@@ -75,8 +83,18 @@ if (is_post() && ($_POST['action'] ?? '') === 'test') {
             $opts[CURLOPT_HTTPHEADER] = ['Content-Type: application/json'];
             $probeMode = 'POST';
         } else {
-            // Meta verification GET.
-            $opts[CURLOPT_URL] = $url . '&hub_mode=subscribe&hub_verify_token=aiserve-health&hub_challenge=hc';
+            // Meta verification GET, with the token the handler really checks:
+            // the workspace's own verify token for WhatsApp Cloud API, the
+            // app-wide one for Facebook / Instagram.
+            if (in_array($provider, ['facebook_page', 'instagram_business'], true)) {
+                require_once __DIR__ . '/../config/meta_config.php';
+                $verify = (string)META_WEBHOOK_VERIFY_TOKEN;
+            } else {
+                $vt = $db->prepare('SELECT webhook_verify_token FROM companies WHERE id = ? LIMIT 1');
+                $vt->execute([(int)$ch['company_id']]);
+                $verify = (string)($vt->fetchColumn() ?: '');
+            }
+            $opts[CURLOPT_URL] = $url . '&hub_mode=subscribe&hub_verify_token=' . urlencode($verify) . '&hub_challenge=hc';
         }
         curl_setopt_array($curl, $opts);
         $t0     = microtime(true);
@@ -170,7 +188,8 @@ $base = defined('APP_BASE_URL') && APP_BASE_URL !== ''
     ? rtrim((string)APP_BASE_URL, '/')
     : ((!empty($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? ''));
 
-layout_start($current_user, 'Channels · Health', 'channels_debug');
+layout_start($current_user, 'Channels health', 'channels_debug');
+echo channel_tools_tabs_html('channels_debug');
 ?>
 <style>
 .ch-kpi-row { display:grid; gap:10px; margin-bottom:14px; grid-template-columns:repeat(5,1fr); }
@@ -320,11 +339,7 @@ layout_start($current_user, 'Channels · Health', 'channels_debug');
       <?php foreach ($rows as $r):
         // Correct webhook URL per provider — matches how each handler
         // resolves ?ch=<token> in webhook/*.php.
-        $endpoint = match ((string)$r['provider']) {
-            'evolution', 'aiserve_chatbot' => '/webhook/evolution.php',
-            'web_chat'                     => '/chat.php',           // widgets — not a webhook
-            default                        => '/webhook/whatsapp.php',
-        };
+        $endpoint = channels_debug_endpoint((string)$r['provider']);
         $webhookUrl = $r['provider'] === 'web_chat'
             ? $base . '/chat.php?c=' . urlencode((string)$r['webhook_token'])
             : $base . $endpoint . '?ch=' . urlencode((string)$r['webhook_token']);

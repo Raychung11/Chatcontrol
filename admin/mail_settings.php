@@ -77,7 +77,25 @@ $fields = [
 
 $msg = '';
 $err = '';
-if (is_post()) {
+// "Send test" box (this replaces the old Mail test page).
+$testSent = false;
+$testTo   = '';
+$testErr  = '';
+if (is_post() && ($_POST['action'] ?? '') === 'send_test') {
+    csrf_check();
+    $testTo = trim((string)($_POST['to'] ?? ''));
+    if (!filter_var($testTo, FILTER_VALIDATE_EMAIL)) {
+        $testErr = 'Enter a valid email address.';
+    } else {
+        $html = '<h2 style="color:#25D366;">It works</h2>'
+              . '<p>This is a test message from your AiServe inbox.</p>'
+              . '<p>Sent at <strong>' . date('r') . '</strong>.</p>';
+        $testSent = send_email_html($testTo, 'AiServe mail test · ' . date('H:i:s'), $html);
+        if (!$testSent) {
+            $testErr = 'The test email could not be sent. Check the SMTP host, port, username and password above, then try again.';
+        }
+    }
+} elseif (is_post()) {
     csrf_check();
     $r = platform_settings_save($db, $fields, 'mail_settings_updated',
         (int)$current_user['company_id'], (int)$current_user['id']);
@@ -99,10 +117,10 @@ $backend = mail_smtp_configured() ? 'SMTP relay' : 'PHP mail() (local Postfix)';
 layout_start($current_user, 'Mail settings', 'mail_settings');
 ?>
 <div class="card" style="max-width:720px;">
-    <h2>✉️ Mail settings</h2>
+    <h2>Mail settings</h2>
     <p class="muted small">
         These control every outbound email — password reset, invoices, F&amp;B staff notifications,
-        broadcast quota alerts, and the mail test. Currently sending via
+        and broadcast quota alerts. Currently sending via
         <strong><?= e($backend) ?></strong>.
     </p>
 
@@ -124,8 +142,25 @@ layout_start($current_user, 'Mail settings', 'mail_settings');
 
         <div>
             <button class="btn btn-primary" type="submit">Save mail settings</button>
-            <a class="btn" href="/admin/mail_test.php">✉️ Send a test email →</a>
         </div>
+    </form>
+</div>
+
+<div class="card" style="max-width:720px;" id="test">
+    <h3 style="margin-top:0;">Send a test email</h3>
+    <p class="muted small">Save your settings first, then send yourself a test. It goes out the same way as password resets and invoices.</p>
+    <?php if ($testSent): ?>
+        <div class="alert alert-success">Sent to <strong><?= e($testTo) ?></strong>. Check the inbox and the spam folder; it should arrive within a minute.</div>
+    <?php endif; ?>
+    <?php if ($testErr): ?><div class="alert alert-error"><?= e($testErr) ?></div><?php endif; ?>
+    <form method="post" action="#test" class="form-grid">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="send_test">
+        <label>Send test email to
+            <input type="email" name="to" required autocomplete="email" placeholder="you@example.com"
+                   value="<?= e($testTo ?: (string)($current_user['email'] ?? '')) ?>">
+        </label>
+        <div><button class="btn btn-primary" type="submit">Send test</button></div>
     </form>
 </div>
 

@@ -252,15 +252,14 @@ The menu has eight items named after the job. Each item opens its first page; th
 - 💰 AI billing → /admin/ai_billing.php
 - 💳 Invoices → /admin/invoices.php
 - ✉️ Mail settings → /admin/mail_settings.php
-- 🧪 Mail test → /admin/mail_test.php
+- Send a test email → /admin/mail_settings.php (bottom of the page)
 - 🏢 Business info → /admin/business_info.php
 - 📣 Broadcast pricing → /admin/broadcast_pricing.php
 - Seat pricing → /admin/pricing.php
 - Legal text (T&C) → /admin/legal.php
 - Branding & icon → /admin/branding.php
 - Connect WhatsApp (Evolution QR pairing) → /admin/evolution_connect.php
-- Webhook log → /admin/webhook_log.php
-- Connection debug → /admin/connection_debug.php
+- Webhook events → /admin/webhook_log.php (second tab of Channels health)
 
 Sidebar footer (every page):
 - Availability toggle: 🟢 Available / 🟡 Busy / ⚫ Away (used by rotation to skip busy/away users)
@@ -281,7 +280,7 @@ Bonus pages not in the sidebar (still linkable when relevant):
 - /admin/channel_edit.php?id=N — edit a channel (provider fields, tokens, branch, bot toggle)
 - /admin/channel_connect_meta.php — Meta Cloud API onboarding (system-user token + webhook subscribe)
 - /admin/evolution_connect.php — Evolution API workspace + phone pairing
-- /admin/whatsapp_pair.php — WhatsApp QR pair for Evolution
+- /admin/connect_whatsapp.php — Connect WhatsApp: scan a QR code to link a number
 - /admin/webchat.php + /admin/webchat_debug.php — web chat widget setup + diagnostics
 - /admin/template_edit.php?id=N — edit a message template + submit to Meta for approval
 - /admin/auto_reply_edit.php?id=N — edit a keyword auto-reply
@@ -343,7 +342,7 @@ Five ways to feed it:
 3 tier cards (Free / Paid / PAYG) with a monthly/yearly toggle and live-price preview. Upgrade logs an activity row → the auto-invoice cron picks it up → emails a PDF invoice via the SMTP config. Customer-viewable at /admin/my_invoices.php + public token-protected /invoice.php?t=<tok>.
 
 ### ✉️ Mail relay (/admin/mail_settings.php)
-Configurable From address + SMTP. Test at /admin/mail_test.php (sends a real msg via /inc/mail_smtp_send() using fsockopen — no PHPMailer dep). Hostinger SMTP works out of the box: smtp.hostinger.com:465, auth = mailbox address + password.
+Configurable From address + SMTP. Test with the Send test box at the bottom of /admin/mail_settings.php (sends a real msg via /inc/mail_smtp_send() using fsockopen — no PHPMailer dep). Hostinger SMTP works out of the box: smtp.hostinger.com:465, auth = mailbox address + password.
 
 ### 🧾 Auto-invoicing (/admin/invoices.php + /admin/my_invoices.php + /invoice.php)
 - Cron watches activity_logs for 'broadcast_plan_upgraded' rows, materialises an invoice row, emails a printable HTML/PDF via mail relay.
@@ -354,7 +353,6 @@ Configurable From address + SMTP. Test at /admin/mail_test.php (sends a real msg
 - /admin/channels_debug.php — per-channel test button (provider-aware: POST empty JSON for Evolution/chatbot, GET hub_challenge for Meta)
 - /admin/webchat_debug.php — widget diagnostic page: shows last poll, last inbound, session state
 - /admin/webhook_log.php — every POST payload logged to webhook_events. Filterable by company + status code.
-- /admin/connection_debug.php — DNS + curl reachability tests to Meta / Evolution / chatbot endpoints
 
 ### 📱 PWA install
 Portal AND per-channel widget both installable:
@@ -366,7 +364,7 @@ Portal AND per-channel widget both installable:
 | Provider | Text send to old contact | Media upload | Rate limit | Setup |
 |---|---|---|---|---|
 | **cloud_api** (Meta) | template only (24h rule) | Meta media API | ~80/sec | Meta App → /admin/channel_connect_meta.php |
-| **evolution** (self-hosted Baileys) | any text anytime | file upload OR URL | ~30/sec safe | /admin/evolution_connect.php + QR at /admin/whatsapp_pair.php |
+| **evolution** (self-hosted Baileys) | any text anytime | file upload OR URL | ~30/sec safe | /admin/connect_whatsapp.php (QR scan) |
 | **aiserve_chatbot** (gateway) | any text anytime | public URL only (HMAC signed via /api/media_public.php) | gateway-dependent | Base URL + Bearer token in /admin/channel_edit.php |
 | **web_chat** | in-browser | inline | none | /admin/webchat.php + embed snippet |
 | **facebook_page** | 24h rule same as Meta | via Graph API | Graph limits | Meta App → subscribe FB page |

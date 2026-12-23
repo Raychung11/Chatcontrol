@@ -55,7 +55,7 @@ $clearCache = function () use ($cacheDir) {
 if ($action === 'delete') {
     if (is_file($iconPath)) @unlink($iconPath);
     $clearCache();
-    log_activity(0, (int)$user['id'], 'pwa_icon_deleted', null, null, 'Custom PWA icon removed');
+    log_activity((int)$user['company_id'], (int)$user['id'], 'pwa_icon_deleted', null, null, 'Custom PWA icon removed');
     redirect('/admin/branding.php?status=deleted');
 }
 
@@ -139,7 +139,7 @@ imagedestroy($dst);
 
 $clearCache();
 
-log_activity(0, (int)$user['id'], 'pwa_icon_uploaded', null, null,
+log_activity((int)$user['company_id'], (int)$user['id'], 'pwa_icon_uploaded', null, null,
     'Custom PWA icon uploaded (' . number_format(filesize($iconPath)) . ' bytes)');
 
 redirect('/admin/branding.php?status=uploaded');

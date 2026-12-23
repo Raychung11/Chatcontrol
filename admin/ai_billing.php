@@ -114,7 +114,7 @@ layout_start($current_user, 'AI chatbot billing', 'ai_billing');
 
 <div class="ab-hint">
     <strong>How billing works:</strong>
-    Every AI call (first-touch, always-on, F&amp;B cart parse, agent-composer suggest) writes one row to <code>ai_usage_events</code> with the raw Anthropic USD cost snapshot.
+    Every AI call (first-touch, always-on, F&amp;B cart parse, agent-composer suggest) writes one row to <code>ai_usage_events</code> with what that call cost us in USD (Claude or ChatGPT).
     Client charge = <strong>raw × workspace multiplier × USD→MYR</strong> (default <?= number_format($defaultMx, 1) ?>× · FX <?= number_format($fx, 2) ?>).
     Multiplier / cap changes take effect immediately across historical data.
 </div>
@@ -123,7 +123,7 @@ layout_start($current_user, 'AI chatbot billing', 'ai_billing');
     <div class="ab-kpi">
         <div class="lbl">MTD your cost</div>
         <div class="val orange">RM <?= number_format($totalCostMyr, 2) ?></div>
-        <div class="sub">USD <?= number_format($totalRawUsd, 2) ?> raw Anthropic</div>
+        <div class="sub">USD <?= number_format($totalRawUsd, 2) ?> our AI cost</div>
     </div>
     <div class="ab-kpi">
         <div class="lbl">MTD client revenue</div>
@@ -188,7 +188,7 @@ layout_start($current_user, 'AI chatbot billing', 'ai_billing');
                             <input type="hidden" name="company_id" value="<?= (int)$r['id'] ?>">
                             <input type="hidden" name="field" value="plan">
                             <select name="value">
-                                <option value="none" <?= $plan === 'none' ? 'selected' : '' ?>>Disabled</option>
+                                <option value="none" <?= $plan === 'none' ? 'selected' : '' ?>>Not billed</option>
                                 <option value="payg" <?= $plan === 'payg' ? 'selected' : '' ?>>PAYG</option>
                                 <option value="paid" <?= $plan === 'paid' ? 'selected' : '' ?>>Paid</option>
                             </select>

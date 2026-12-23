@@ -9,8 +9,6 @@
  *   - Void       (status = void, no more chasing)
  *   - Resend email
  *
- * Also lets platform admin manually create an invoice for any workspace
- * (for offline sales / carry-overs from before the cron existed).
  */
 require_once __DIR__ . '/../inc/layout.php';
 require_once __DIR__ . '/../inc/invoicing.php';
@@ -27,28 +25,45 @@ $msg = '';
 $err = '';
 
 // -------------------- Actions --------------------
+// Each action redirects back (post, redirect, get), so a browser refresh
+// never resends an invoice email or repeats an action.
 if (is_post()) {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
     $id     = (int)($_POST['invoice_id'] ?? 0);
+    // The audit log needs a real workspace id: use the invoice's own.
+    $invCo  = 0;
+    if ($id > 0) {
+        $q = $db->prepare('SELECT company_id FROM invoices WHERE id = ? LIMIT 1');
+        $q->execute([$id]);
+        $invCo = (int)($q->fetchColumn() ?: 0);
+    }
+    $logCo = $invCo ?: (int)$current_user['company_id'];
+    $back  = ['status' => (string)($_GET['status'] ?? 'all')];
 
     if ($action === 'mark_paid' && $id > 0) {
         $note = mb_substr(trim((string)($_POST['paid_note'] ?? '')), 0, 255);
-        $db->prepare('UPDATE invoices SET status = "paid", paid_at = NOW(), paid_note = ? WHERE id = ?')
+        $db->prepare("UPDATE invoices SET status = 'paid', paid_at = NOW(), paid_note = ? WHERE id = ?")
            ->execute([$note ?: null, $id]);
-        log_activity(0, (int)$current_user['id'], 'invoice_marked_paid', 'invoice', $id, $note);
-        $msg = 'Invoice marked paid.';
+        log_activity($logCo, (int)$current_user['id'], 'invoice_marked_paid', 'invoice', $id, $note);
+        $back['msg'] = 'Invoice marked paid.';
     } elseif ($action === 'void' && $id > 0) {
-        $db->prepare('UPDATE invoices SET status = "void" WHERE id = ?')->execute([$id]);
-        log_activity(0, (int)$current_user['id'], 'invoice_voided', 'invoice', $id);
-        $msg = 'Invoice voided.';
+        $db->prepare("UPDATE invoices SET status = 'void' WHERE id = ?")->execute([$id]);
+        log_activity($logCo, (int)$current_user['id'], 'invoice_voided', 'invoice', $id);
+        $back['msg'] = 'Invoice voided.';
     } elseif ($action === 'resend' && $id > 0) {
-        $ok = invoicing_send_email($id);
-        $msg = $ok ? 'Invoice resent by email.' : 'Could not resend — check the mail log.';
-        if (!$ok) $err = $msg;
-        else      $err = '';
+        if (invoicing_send_email($id)) {
+            log_activity($logCo, (int)$current_user['id'], 'invoice_resent', 'invoice', $id);
+            $back['msg'] = 'Invoice sent again by email.';
+        } else {
+            $back['err'] = 'The email could not be sent. Check Mail settings and send a test from there.';
+        }
     }
+    header('Location: /admin/invoices.php?' . http_build_query($back));
+    exit;
 }
+$msg = mb_substr((string)($_GET['msg'] ?? ''), 0, 120);
+$err = mb_substr((string)($_GET['err'] ?? ''), 0, 160);
 
 // -------------------- Query --------------------
 $fStatus = (string)($_GET['status'] ?? 'all');
@@ -83,6 +98,7 @@ layout_start($current_user, 'Invoices', 'invoices');
 ?>
 <style>
 .iv-kpi-row { display:grid; gap:10px; grid-template-columns: repeat(4,1fr); margin-bottom:14px; }
+@media (max-width:700px){ .iv-kpi-row { grid-template-columns: repeat(2,1fr); } }
 @media (max-width: 900px) { .iv-kpi-row { grid-template-columns: repeat(2,1fr); } }
 .iv-kpi { background:#fff; border:1px solid #e3e8ee; border-radius:10px; padding:12px 14px; }
 .iv-kpi .lbl { color:#64748b; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
@@ -114,7 +130,7 @@ layout_start($current_user, 'Invoices', 'invoices');
             <div class="muted small">RM <?= number_format($gross['sent'], 2) ?> outstanding</div>
         </div>
         <div class="iv-kpi">
-            <div class="lbl">Paid · this year</div>
+            <div class="lbl">Paid · all time</div>
             <div class="val" style="color:#16A34A;"><?= (int)$k['paid'] ?></div>
             <div class="muted small">RM <?= number_format($gross['paid'], 2) ?> collected</div>
         </div>

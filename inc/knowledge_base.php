@@ -286,7 +286,7 @@ function kb_extract_from_image(int $companyId, string $imgBytes, string $mime): 
         return ['ok' => false, 'error' => 'AI is not enabled for this workspace.'];
     }
     $apiKey = ai_api_key($company);
-    if ($apiKey === '') return ['ok' => false, 'error' => 'Anthropic key missing.'];
+    if ($apiKey === '') return ['ok' => false, 'error' => 'No AI key is set up yet.'];
 
     // Anthropic wants base64 for image content blocks.
     $b64 = base64_encode($imgBytes);
@@ -322,18 +322,8 @@ function kb_extract_from_image(int $companyId, string $imgBytes, string $mime): 
         ]],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 45,
-        CURLOPT_HTTPHEADER => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: 2023-06-01',
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS => json_encode($payload),
-    ]);
-    $resp = curl_exec($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 45);
+    $resp = $__ai['body'];
     $data = json_decode((string)$resp, true);
     $raw  = trim((string)($data['content'][0]['text'] ?? ''));
     if ($raw === '') return ['ok' => false, 'error' => 'Vision returned empty response.'];

@@ -328,7 +328,7 @@ if (is_post()) {
 
 // Company state for all cards on this page.
 $compStmt = $db->prepare(
-    'SELECT learn_from_history_enabled, ai_persona, ai_model, ai_model_by_feature
+    'SELECT learn_from_history_enabled, ai_persona, ai_provider, ai_model, ai_model_by_feature
      FROM companies WHERE id = ? LIMIT 1'
 );
 $compStmt->execute([$companyId]);
@@ -336,12 +336,9 @@ $compRow  = $compStmt->fetch() ?: [];
 $learnOn  = (int)($compRow['learn_from_history_enabled'] ?? 0) === 1;
 $curPersona = (string)($compRow['ai_persona'] ?? '');
 $curModel   = (string)($compRow['ai_model']   ?? 'claude-haiku-4-5');
+// Works for Claude and ChatGPT model ids alike (inc/ai_transport.php).
 $idToTier = function (string $mid): string {
-    return match (true) {
-        str_contains($mid, 'opus')   => 'opus',
-        str_contains($mid, 'sonnet') || str_contains($mid, 'fable') => 'sonnet',
-        default                      => 'haiku',
-    };
+    return ['best' => 'opus', 'balanced' => 'sonnet', 'fast' => 'haiku'][ai_model_tier($mid)];
 };
 $curTier = $idToTier($curModel);
 
@@ -532,46 +529,16 @@ function wsApplyPreset(text) {
      AI MODEL TIER - speed vs quality vs cost
      ===================================================== -->
 <div class="card" style="border-left:3px solid #0072B2;">
-  <h3>⚡ AI model tier</h3>
+  <h3>⚡ Which AI and how fast</h3>
   <p class="muted small">
-    Pick which Claude model handles every AI reply. Cheaper models are faster and
-    sharper for simple FAQ replies; the top tier is worth it if answers need real
-    reasoning (multi-step questions, structured extraction, sensitive replies).
-    Billing scales with model — check
-    <a href="/admin/ai_usage.php">AI usage</a> for current spend.
+    This workspace uses <strong><?= e(AI_MODEL_LABELS[ai_provider_model(ai_provider($compRow), $curModel)] ?? $curModel) ?></strong>.
+    <?php if (($current_user['role'] ?? '') === 'super_admin'): ?>
+      Change the AI (Claude or ChatGPT) and its speed on the <a href="/admin/ai_settings.php">When AI replies</a> tab.
+    <?php else: ?>
+      The workspace owner can change it on the When AI replies tab.
+    <?php endif; ?>
+    See <a href="/admin/ai_usage.php">Usage and cost</a> for current spend.
   </p>
-  <form method="post" style="margin-top:10px;">
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="save_model">
-    <div class="ai-tier-row">
-      <?php
-        $tiers = [
-          'haiku'  => ['name' => 'Haiku 4.5',  'price' => '$1 / $5 per 1M tok',   'use' => 'Simple FAQs, greetings, cart parse', 'tag' => 'cheap', 'tagLabel' => 'CHEAPEST'],
-          'sonnet' => ['name' => 'Sonnet 5',   'price' => '$3 / $15 per 1M tok',  'use' => 'Most conversations · recommended',   'tag' => 'best', 'tagLabel' => 'BALANCED'],
-          'opus'   => ['name' => 'Opus 5',     'price' => '$15 / $75 per 1M tok', 'use' => 'Complex reasoning, high-stakes replies', 'tag' => 'fast', 'tagLabel' => 'BEST QUALITY'],
-        ];
-      ?>
-      <?php foreach ($tiers as $key => $t):
-        $selected = $curTier === $key;
-      ?>
-        <label class="ai-tier-pill <?= $selected ? 'selected' : '' ?>">
-          <input type="radio" name="model_tier" value="<?= $key ?>" <?= $selected ? 'checked' : '' ?>
-                 onchange="this.form.submit()">
-          <div class="n">
-            <?= e($t['name']) ?>
-            <span class="tag tag-<?= $t['tag'] ?>"><?= e($t['tagLabel']) ?></span>
-          </div>
-          <div class="price">💰 <?= e($t['price']) ?> input / output</div>
-          <div class="use"><?= e($t['use']) ?></div>
-        </label>
-      <?php endforeach; ?>
-    </div>
-    <div class="muted small" style="margin-top:8px;">
-      Currently selected: <strong><?= e(ucfirst($curTier)) ?></strong>
-      (<code><?= e($curModel) ?></code>).
-      Click any tier to switch — auto-saves.
-    </div>
-  </form>
 
   <!-- =====================================================
        PER-FEATURE MODEL OVERRIDE
@@ -579,9 +546,8 @@ function wsApplyPreset(text) {
   <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #eef2f7;">
     <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">🎛 Per-feature override</div>
     <p class="muted small" style="margin-bottom: 8px;">
-      Route each AI feature to a different model. Cheap mechanical calls (F&amp;B cart parse)
-      can run on Haiku while customer-facing chat stays on Sonnet. Leave "— default —"
-      to fall back to the workspace-wide model above.
+      Give a job its own speed. Simple jobs like reading F&amp;B orders can run on Fast while
+      customer chats use Balanced. Leave "workspace default" to use the choice above.
     </p>
     <form method="post" style="margin-top: 6px;">
       <?= csrf_field() ?>
@@ -602,10 +568,11 @@ function wsApplyPreset(text) {
             <div style="font-weight:600; font-size:13px;"><?= $label ?></div>
             <div class="muted small" style="margin: 3px 0 6px;"><?= $desc ?></div>
             <select name="tier_<?= $key ?>" style="width:100%; padding:5px 8px; font-size:12.5px; border:1px solid #d0d7de; border-radius:5px;">
-              <option value=""       <?= $cur === ''       ? 'selected' : '' ?>>— use workspace default (<?= e(ucfirst($curTier)) ?>) —</option>
-              <option value="haiku"  <?= $cur === 'haiku'  ? 'selected' : '' ?>>Haiku 4.5 · cheapest</option>
-              <option value="sonnet" <?= $cur === 'sonnet' ? 'selected' : '' ?>>Sonnet 5 · balanced</option>
-              <option value="opus"   <?= $cur === 'opus'   ? 'selected' : '' ?>>Opus 5 · best quality</option>
+              <?php $tierName = ['haiku' => 'Fast', 'sonnet' => 'Balanced', 'opus' => 'Best']; ?>
+              <option value=""       <?= $cur === ''       ? 'selected' : '' ?>>Workspace default (<?= e($tierName[$curTier] ?? 'Fast') ?>)</option>
+              <option value="haiku"  <?= $cur === 'haiku'  ? 'selected' : '' ?>>Fast · cheapest</option>
+              <option value="sonnet" <?= $cur === 'sonnet' ? 'selected' : '' ?>>Balanced</option>
+              <option value="opus"   <?= $cur === 'opus'   ? 'selected' : '' ?>>Best · costs the most</option>
             </select>
           </label>
         <?php endforeach; ?>

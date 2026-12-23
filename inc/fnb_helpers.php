@@ -166,7 +166,7 @@ function fnb_parse_order_ai(array $company, string $customerMessage, array $menu
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return array_merge($empty, ['error' => 'No Anthropic API key.']);
+        return array_merge($empty, ['error' => 'No AI key is set up yet.']);
     }
     // Per-feature model — F&B cart parse can run on the cheaper tier
     // than customer-facing chat since it's a structured extraction call.
@@ -269,22 +269,10 @@ function fnb_parse_order_ai(array $company, string $customerMessage, array $menu
         'messages'   => [['role' => 'user', 'content' => $userPrompt]],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_TIMEOUT => 30,
-        CURLOPT_HTTPHEADER => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: 2023-06-01',
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS => json_encode($payload),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
     if ($resp === false) {
         return array_merge($empty, ['error' => 'Network error: ' . $err]);
     }

@@ -81,20 +81,8 @@ foreach ($ws as $wsRow) {
         'max_tokens' => 800,
         'messages'   => [['role' => 'user', 'content' => $userPrompt]],
     ];
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 60,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . ai_api_key($company),
-            'anthropic-version: 2023-06-01',
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload),
-    ]);
-    $resp = curl_exec($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, ai_api_key($company), $payload, 60);
+    $resp = $__ai['body'];
     $data = json_decode((string)$resp, true);
     $rules = trim((string)($data['content'][0]['text'] ?? ''));
     if ($rules === '') {

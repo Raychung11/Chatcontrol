@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS `companies` (
   `ai_provider`      ENUM('claude','openai') NOT NULL DEFAULT 'claude',
   `ai_model`         VARCHAR(64) NOT NULL DEFAULT 'claude-haiku-4-5',
   `ai_api_key`       VARCHAR(255) DEFAULT NULL,
+  `ai_openai_key`    VARCHAR(255) DEFAULT NULL,
   `ai_system_prompt` TEXT DEFAULT NULL,
   `ai_auto_suggest`  TINYINT(1) NOT NULL DEFAULT 0,
   `ai_first_touch`         TINYINT(1) NOT NULL DEFAULT 0,

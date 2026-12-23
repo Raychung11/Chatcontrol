@@ -158,18 +158,20 @@ try {
 }
 
 try {
-    $co = $db->prepare('SELECT ai_api_key FROM companies WHERE id = ? LIMIT 1');
+    require_once __DIR__ . '/../inc/ai_api.php';
+    $co = $db->prepare('SELECT * FROM companies WHERE id = ? LIMIT 1');
     $co->execute([$companyId]);
-    $row = $co->fetch();
-    $apiKey = trim((string)($row['ai_api_key'] ?? ''));
-    $envKey = trim((string)(getenv('ANTHROPIC_API_KEY') ?: ''));
-    $aiOk   = $apiKey !== '' || $envKey !== '';
-    chk($results, 'AI', 'Anthropic API key configured',
+    $row = $co->fetch() ?: [];
+    $pv     = ai_provider($row);
+    $own    = trim((string)($row[$pv === 'openai' ? 'ai_openai_key' : 'ai_api_key'] ?? ''));
+    $envKey = ai_platform_key($pv);
+    $aiOk   = $own !== '' || $envKey !== '';
+    chk($results, 'AI', ai_provider_label($pv) . ' key configured',
         $aiOk ? 'PASS' : 'WARN',
-        $apiKey !== '' ? 'Workspace-specific key set.'
+        $own !== '' ? 'Workspace-specific key set.'
             : ($envKey !== '' ? 'Portal-wide env var set.' : 'No key found.'),
-        $aiOk ? '' : 'F&B ordering flow needs Claude to parse cart items. '
-            . 'Set it at Admin → AI Settings, or export ANTHROPIC_API_KEY on the server.');
+        $aiOk ? '' : 'F&B ordering flow needs the AI to parse cart items. '
+            . 'Set a key in AI assistant → When AI replies.');
 } catch (Throwable $e) {
     chk($results, 'AI', 'API key check', 'FAIL', $e->getMessage(), '');
 }

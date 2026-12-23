@@ -78,6 +78,7 @@ if (in_array($role, ['super_admin', 'manager'], true) && !empty($current_user['c
  */
 $sb_groups = [
     'fnb'       => ['fnb_orders', 'fnb_menu', 'fnb_analytics', 'fnb_flow_debug'],
+    'reminders' => ['reminders_invoices', 'reminders_settings'],
     'platform'  => ['workspaces', 'ai_billing', 'invoices',
                     'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
                     'broadcast_credits',
@@ -95,13 +96,14 @@ $sb_openGroup = fn(string $g): string =>
     in_array($active, $sb_groups[$g] ?? [], true) ? ' open' : '';
 
 $fnbActive = fnb_module_active((int)($current_user['company_id'] ?? 0));
+$remindersActive = reminders_module_active((int)($current_user['company_id'] ?? 0));
 
 // The eight-job menu (inc/nav_sections.php). Collapsible groups are left
 // only for F&B and the platform admin's own pages, so the search box and
 // collapse button show only when there is a group to search or fold.
 require_once __DIR__ . '/nav_sections.php';
 [$sb_activeSection] = nav_locate($active);
-$sb_hasGroups = ($sb_isManager && $fnbActive) || is_platform_admin();
+$sb_hasGroups = ($sb_isManager && ($fnbActive || $remindersActive)) || is_platform_admin();
 ?>
 <aside class="sidebar">
   <div class="sidebar-brand">
@@ -161,6 +163,14 @@ $sb_hasGroups = ($sb_isManager && $fnbActive) || is_platform_admin();
         <a href="/admin/fnb_menu.php"       class="<?= $active === 'fnb_menu'       ? 'active' : '' ?>">Menu</a>
         <a href="/admin/fnb_analytics.php"  class="<?= $active === 'fnb_analytics'  ? 'active' : '' ?>">Analytics</a>
         <a href="/admin/fnb_flow_debug.php" class="<?= $active === 'fnb_flow_debug' ? 'active' : '' ?>">Chat-order check</a>
+      </details>
+    <?php endif; ?>
+    <?php if ($remindersActive): ?>
+      <!-- ============ Payment reminders add-on ============ -->
+      <details class="nav-group" data-group="reminders"<?= $sb_openGroup('reminders') ?>>
+        <summary><?= ui_icon('send') ?> Payment reminders</summary>
+        <a href="/admin/reminders_invoices.php" class="<?= $active === 'reminders_invoices' ? 'active' : '' ?>">Invoices</a>
+        <a href="/admin/reminders_settings.php" class="<?= $active === 'reminders_settings' ? 'active' : '' ?>">Reminder settings</a>
       </details>
     <?php endif; ?>
     <?php endif; ?>

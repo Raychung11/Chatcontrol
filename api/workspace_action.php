@@ -120,6 +120,27 @@ if ($action === 'toggle_fnb') {
     ));
 }
 
+if ($action === 'toggle_reminders') {
+    // Flip a workspace's Payment reminders add-on on/off (none <-> active).
+    // Turning it on only shows the pages; nothing is sent until the
+    // workspace owner switches sending on in Reminder settings.
+    $stmt = $db->prepare('SELECT id, name, reminders_plan FROM companies WHERE id = ? LIMIT 1');
+    $stmt->execute([$companyId]);
+    $company = $stmt->fetch();
+    if (!$company) { http_response_code(404); exit('Workspace not found.'); }
+
+    $newPlan = ($company['reminders_plan'] ?? 'none') === 'active' ? 'none' : 'active';
+    $db->prepare('UPDATE companies SET reminders_plan = ? WHERE id = ? LIMIT 1')->execute([$newPlan, $companyId]);
+    log_activity(
+        $companyId, (int)$user['id'], 'workspace_reminders_toggled',
+        'company', $companyId,
+        'from=' . ($company['reminders_plan'] ?? 'none') . ' to=' . $newPlan
+    );
+    redirect('/admin/workspaces.php?plan_changed=' . rawurlencode(
+        $company['name'] . ' Payment reminders → ' . ($newPlan === 'active' ? 'enabled' : 'disabled')
+    ));
+}
+
 if ($action === 'change_broadcast_plan') {
     // Flip a workspace between free / paid / payg. Also accepts an
     // optional billing_cycle=monthly|yearly (only meaningful for paid).

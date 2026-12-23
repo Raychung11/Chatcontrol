@@ -206,7 +206,11 @@ if (function_exists('fastcgi_finish_request')) {
 //   2. AI first-touch / always-on - only if no keyword rule fired.
 require_once __DIR__ . '/../inc/auto_replies.php';
 require_once __DIR__ . '/../inc/ai_api.php';
+require_once __DIR__ . '/../inc/reminders.php';
 foreach (evolution_touched_conversation_ids() as $cid) {
+    // Payment reminders add-on: a STOP or a dispute about a reminder is
+    // handled here and left for a person, so no bot answers it.
+    if (reminders_handle_inbound($company, $cid)) continue;
     $fired = keyword_auto_reply_dispatch($company, $cid);
     if (!$fired) {
         inbound_automation_handle($company, $cid);

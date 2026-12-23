@@ -113,7 +113,10 @@ if (function_exists('fastcgi_finish_request')) {
 // customer message gets a chance. Guards inside ai_first_touch_handle()
 // short-circuit when the workspace has it disabled.
 require_once __DIR__ . '/../inc/ai_api.php';
+require_once __DIR__ . '/../inc/reminders.php';
 foreach (webhook_touched_conversation_ids() as $cid) {
+    // Payment reminders add-on: STOP / dispute replies go to a person.
+    if (reminders_handle_inbound($company, $cid)) continue;
     inbound_automation_handle($company, $cid);
 }
 

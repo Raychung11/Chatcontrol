@@ -433,6 +433,7 @@ layout_start($current_user, 'Workspaces', 'workspaces');
         <?php foreach ($enriched as $x):
             $r          = $x['r'];
             $fnbActive  = in_array((string)($r['fnb_plan'] ?? ''), ['active', 'paid'], true);
+            $remActive  = reminders_module_active((int)$r['id']);
             $isMe       = (int)$r['id'] === (int)$current_user['company_id'];
             $healthLbl  = ['active' => 'msg in last 7 days', 'dormant' => 'msg in last 30 days', 'dead' => 'no message in 30d+'][$x['health']];
             $lastMsgTxt = $x['last_ms'] > 0 ? fmt_dt($r['last_message_at']) : '—';
@@ -452,6 +453,7 @@ layout_start($current_user, 'Workspaces', 'workspaces');
                 <td>
                     <strong><?= e((string)$r['name']) ?></strong>
                     <?php if ($fnbActive): ?><span class="ws-fnb-chip">🍜 F&amp;B</span><?php endif; ?>
+                    <?php if ($remActive): ?><span class="ws-fnb-chip">💸 Reminders</span><?php endif; ?>
                     <div class="muted small"><code><?= e((string)$r['slug']) ?></code></div>
                 </td>
                 <td>
@@ -550,6 +552,14 @@ layout_start($current_user, 'Workspaces', 'workspaces');
                         <input type="hidden" name="company_id" value="<?= (int)$r['id'] ?>">
                         <button type="submit" class="ws-icon-btn <?= $fnbActive ? 'on' : '' ?>"
                                 title="<?= $fnbActive ? 'F&B module ON — click to disable' : 'F&B module OFF — click to enable' ?>">🍜</button>
+                    </form>
+                    <form method="post" action="/api/workspace_action.php" style="display:inline;"
+                          onsubmit="return confirm('<?= $remActive ? 'Disable' : 'Enable' ?> Payment reminders for &quot;<?= e(addslashes((string)$r['name'])) ?>&quot;?');">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="toggle_reminders">
+                        <input type="hidden" name="company_id" value="<?= (int)$r['id'] ?>">
+                        <button type="submit" class="ws-icon-btn <?= $remActive ? 'on' : '' ?>"
+                                title="<?= $remActive ? 'Payment reminders ON — click to disable' : 'Payment reminders OFF — click to enable' ?>">💸</button>
                     </form>
                     <?php if (!$isMe): ?>
                         <form method="post" action="/api/impersonate.php" style="display:inline;">

@@ -6,6 +6,8 @@ loop stays fast:
 | Script                              | What it does                                                       | Recommended frequency |
 | ----------------------------------- | ------------------------------------------------------------------ | --------------------- |
 | `cron/check_failed_sends.php`       | Emails workspace admins when bulk outbound send failures hit       | Every 5 minutes       |
+| `cron/process_reminders.php`        | Sends due payment reminders (Payment reminders add-on, see `docs/REMINDERS.md`) | Every 15 minutes |
+| `cron/sync_template_status.php`     | Reads WhatsApp template review status back from Meta (read-only)  | Hourly                |
 
 All scripts are CLI-only — running them over HTTP returns a 403.
 

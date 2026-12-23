@@ -16,6 +16,7 @@ require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/knowledge_base.php';
 require_once __DIR__ . '/product_catalog.php';
 require_once __DIR__ . '/ai_billing.php';
+require_once __DIR__ . '/ai_transport.php';
 
 const AI_DEFAULT_MODEL  = 'claude-haiku-4-5';
 const AI_API_VERSION    = '2023-06-01';
@@ -81,14 +82,21 @@ function ai_model_for_feature(array $company, string $feature): string
 
 function ai_is_configured(array $company): bool
 {
-    return !empty($company['ai_enabled'])
-        && (!empty($company['ai_api_key']) || getenv('ANTHROPIC_API_KEY'));
+    return !empty($company['ai_enabled']) && ai_api_key($company) !== '';
 }
 
+/**
+ * Key for the workspace's chosen AI: its own saved key first, then the
+ * server's ANTHROPIC_API_KEY or OPENAI_API_KEY.
+ */
 function ai_api_key(array $company): string
 {
+    if (ai_provider($company) === 'openai') {
+        if (!empty($company['ai_openai_key'])) return (string)$company['ai_openai_key'];
+        return ai_platform_key('openai');
+    }
     if (!empty($company['ai_api_key'])) return (string)$company['ai_api_key'];
-    return (string)(getenv('ANTHROPIC_API_KEY') ?: '');
+    return ai_platform_key('claude');
 }
 
 function ai_default_system_prompt(array $company): string
@@ -126,7 +134,7 @@ function ai_suggest_reply(array $company, array $conversation, array $messages):
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
 
     $model        = (string)($company['ai_model'] ?? AI_DEFAULT_MODEL) ?: AI_DEFAULT_MODEL;
@@ -228,22 +236,10 @@ function ai_suggest_reply(array $company, array $conversation, array $messages):
         'messages'   => $apiMessages,
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) {
         return ['ok' => false, 'error' => 'Network error: ' . $err];
@@ -291,7 +287,7 @@ function ai_summarize_conversation(array $company, array $messages): array
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     if (!$messages) {
         return ['ok' => false, 'error' => 'No conversation messages to summarize yet.'];
@@ -342,22 +338,10 @@ function ai_summarize_conversation(array $company, array $messages): array
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) {
         return ['ok' => false, 'error' => 'Network error: ' . $err];
@@ -409,7 +393,7 @@ function ai_analyze_topics(array $company, array $messageSamples, int $periodDay
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     if (!$messageSamples) {
         return ['ok' => false, 'error' => 'No conversation messages in this period.'];
@@ -473,22 +457,10 @@ function ai_analyze_topics(array $company, array $messageSamples, int $periodDay
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 60,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 60);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) {
         return ['ok' => false, 'error' => 'Network error: ' . $err];
@@ -569,7 +541,7 @@ function ai_suggest_routing_rule(array $company, string $description, array $dep
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     $description = trim($description);
     if ($description === '') {
@@ -631,22 +603,10 @@ function ai_suggest_routing_rule(array $company, string $description, array $dep
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) {
         return ['ok' => false, 'error' => 'Network error: ' . $err];
@@ -1330,7 +1290,7 @@ function ai_suggest_template(array $company, string $description, ?string $langu
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     $description = trim($description);
     if ($description === '') {
@@ -1384,22 +1344,10 @@ function ai_suggest_template(array $company, string $description, ?string $langu
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) {
         return ['ok' => false, 'error' => 'Network error: ' . $err];
@@ -1483,7 +1431,7 @@ function ai_generate_setup_pack(array $company, string $businessDescription, str
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     $businessDescription = trim($businessDescription);
     if ($businessDescription === '') {
@@ -1539,22 +1487,10 @@ function ai_generate_setup_pack(array $company, string $businessDescription, str
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 60,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 60);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) return ['ok' => false, 'error' => 'Network error: ' . $err];
     $data = json_decode((string)$resp, true);
@@ -1652,7 +1588,7 @@ function ai_suggest_auto_reply(array $company, string $description, string $lang
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     $description = trim($description);
     if ($description === '') {
@@ -1699,22 +1635,10 @@ function ai_suggest_auto_reply(array $company, string $description, string $lang
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) return ['ok' => false, 'error' => 'Network error: ' . $err];
     $data = json_decode((string)$resp, true);
@@ -1791,7 +1715,7 @@ function ai_distill_conversation_history(array $company, array $qaPairs): array
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     if (!$qaPairs) {
         return ['ok' => false, 'error' => 'No historical Q&A pairs to distill.'];
@@ -1851,22 +1775,10 @@ function ai_distill_conversation_history(array $company, array $qaPairs): array
         ],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 120,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 120);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) return ['ok' => false, 'error' => 'Network error: ' . $err];
     $data = json_decode((string)$resp, true);
@@ -1902,7 +1814,7 @@ function ai_translate_message(array $company, string $text, string $targetLang =
         return ['ok' => false, 'error' => 'AI is not enabled for this workspace.'];
     }
     $apiKey = ai_api_key($company);
-    if ($apiKey === '') return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+    if ($apiKey === '') return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
 
     $targetLang = strtolower(trim($targetLang)) ?: 'en';
     if (!preg_match('/^[a-z]{2}(_[a-z]{2})?$/', $targetLang)) $targetLang = 'en';
@@ -1935,22 +1847,10 @@ function ai_translate_message(array $company, string $text, string $targetLang =
         'messages'   => [['role' => 'user', 'content' => $text]],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'content-type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
 
     if ($resp === false) return ['ok' => false, 'error' => 'Network error: ' . $err];
     $data = json_decode((string)$resp, true);
@@ -1991,7 +1891,7 @@ function ai_generate_persona(array $company, array $answers): array
     }
     $apiKey = ai_api_key($company);
     if ($apiKey === '') {
-        return ['ok' => false, 'error' => 'No Anthropic API key configured.'];
+        return ['ok' => false, 'error' => 'No AI key is set up yet. Add one in AI assistant → When AI replies.'];
     }
     $brand = trim((string)($company['name'] ?? 'this business'));
     $businessType    = trim((string)($answers['business_type']   ?? ''));
@@ -2037,22 +1937,10 @@ function ai_generate_persona(array $company, array $answers): array
         'messages'   => [['role' => 'user', 'content' => $userPrompt]],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_TIMEOUT => 30,
-        CURLOPT_HTTPHEADER => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: ' . AI_API_VERSION,
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS => json_encode($payload),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
+    $err = $__ai['error'];
     if ($resp === false) return ['ok' => false, 'error' => 'Network error: ' . $err];
 
     $data = json_decode($resp, true);

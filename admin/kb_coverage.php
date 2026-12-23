@@ -250,18 +250,8 @@ function kb_coverage_draft_article(int $companyId, string $customerQuestion): ?a
         'system'     => [['type' => 'text', 'text' => $systemPrompt, 'cache_control' => ['type' => 'ephemeral']]],
         'messages'   => [['role' => 'user', 'content' => 'Customer asked: ' . $customerQuestion]],
     ];
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 30,
-        CURLOPT_HTTPHEADER => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: 2023-06-01',
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS => json_encode($payload),
-    ]);
-    $resp = curl_exec($ch);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 30);
+    $resp = $__ai['body'];
     $data = json_decode((string)$resp, true);
     $raw  = trim((string)($data['content'][0]['text'] ?? ''));
     if ($raw === '') return null;

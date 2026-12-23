@@ -17,6 +17,7 @@
  */
 
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/ai_transport.php';
 
 /**
  * Anthropic list price per 1M tokens (USD). Reads platform_settings
@@ -25,6 +26,23 @@ require_once __DIR__ . '/helpers.php';
 function ai_price_per_million_usd(string $model): array
 {
     $m = mb_strtolower($model);
+    // OpenAI models: list price per 1M tokens (Dec 2026), overridable in
+    // platform_settings as ai_price_gpt_<luna|terra|sol|astra>_<input|output>.
+    if (ai_model_provider($m) === 'openai') {
+        $defaults = [
+            'astra' => ['8.00', '40.00'],
+            'sol'   => ['2.00', '10.00'],
+            'terra' => ['1.00', '5.00'],
+            'luna'  => ['0.10', '0.50'],
+        ];
+        $g = 'luna';
+        foreach (array_keys($defaults) as $k) { if (str_contains($m, $k)) { $g = $k; break; } }
+        return [
+            'input'  => (float)platform_setting('ai_price_gpt_' . $g . '_input',  $defaults[$g][0]),
+            'output' => (float)platform_setting('ai_price_gpt_' . $g . '_output', $defaults[$g][1]),
+            'tier'   => 'gpt_' . $g,
+        ];
+    }
     $tier = str_contains($m, 'opus')                          ? 'opus'
           : (str_contains($m, 'haiku')                        ? 'haiku'
           : (str_contains($m, 'sonnet') || str_contains($m, 'fable') ? 'sonnet'
@@ -61,6 +79,16 @@ function ai_log_usage(int $companyId, ?int $conversationId, string $feature, ?ar
         $pt = (int)($usage['input_tokens']  ?? $usage['prompt_tokens']     ?? 0);
         $ct = (int)($usage['output_tokens'] ?? $usage['completion_tokens'] ?? 0);
         $md = (string)($model ?: 'unknown');
+        // Callers pass the model they asked for; on OpenAI workspaces a saved
+        // Claude id is swapped for the same tier at send time, so log and
+        // price the model that really answered.
+        static $providerOf = [];
+        if (!isset($providerOf[$companyId])) {
+            $q = aiserve_db()->prepare('SELECT ai_provider FROM companies WHERE id = ? LIMIT 1');
+            $q->execute([$companyId]);
+            $providerOf[$companyId] = ((string)$q->fetchColumn()) === 'openai' ? 'openai' : 'claude';
+        }
+        if ($md !== 'unknown') $md = ai_provider_model($providerOf[$companyId], $md);
         $cost = ai_raw_cost_usd($md, $pt, $ct);
         aiserve_db()->prepare(
             'INSERT INTO ai_usage_events

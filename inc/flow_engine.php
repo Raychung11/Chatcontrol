@@ -1061,21 +1061,9 @@ SYS;
         'messages'   => [['role' => 'user', 'content' => $user]],
     ];
 
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 20,
-        CURLOPT_HTTPHEADER     => [
-            'x-api-key: ' . $apiKey,
-            'anthropic-version: 2023-06-01',
-            'Content-Type: application/json',
-        ],
-        CURLOPT_POSTFIELDS     => json_encode($payload),
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    $__ai = ai_transport_post($company, $apiKey, $payload, 20);
+    $resp = $__ai['body'];
+    $code = $__ai['code'];
 
     if ($code !== 200) {
         error_log('[AiServe flow nearest-branch] HTTP ' . $code . ' ' . mb_substr((string)$resp, 0, 300));

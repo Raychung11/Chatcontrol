@@ -49,6 +49,53 @@ $faqs = [
      $lp['payment_methods']],
 ];
 
+// ---- The try-it chat. Every shop, price and name below is made up. ----
+// The first business is also printed as plain HTML, so the page reads
+// the same without JavaScript.
+$demo = [
+    'shop' => ['label' => 'Shop', 'title' => 'Your boutique', 'staff' => 'Aina',
+        'gain' => 'Price, stock and postage questions get a ready answer, so your staff spend their time on orders.',
+        'qa' => [
+            ['Ada saiz M lagi tak?', 'Ada! Baju kurung saiz M, RM 89. Ada biru dan pink. Nak yang mana?', 'price list'],
+            ['Pos ke Sabah berapa?', 'Pos ke Sabah RM 14, dalam 4 hingga 6 hari bekerja. Semenanjung RM 8.', 'postage FAQ'],
+            ['Boleh tukar saiz?', 'Boleh, dalam 7 hari. Tag kena ada lagi ya. Nak tukar ke saiz apa?', 'returns FAQ'],
+        ],
+        'hello' => 'Hi, Aina here! Saya dah simpankan satu untuk awak. Nak pos ke alamat mana?'],
+    'food' => ['label' => 'Food', 'title' => 'Your restaurant', 'staff' => 'Kumar',
+        'gain' => 'Customers order by WhatsApp or a table QR code, and AI turns the message into an order your kitchen can print.',
+        'qa' => [
+            ['Nak 2 nasi lemak ayam', 'Boleh! 2 nasi lemak ayam berempah, RM 25.80. Pickup atau delivery?', 'menu'],
+            ['Esok buka pukul berapa?', 'Esok buka 8 pagi sampai 9 malam. Last order 8.30 malam.', 'opening hours'],
+            ['Got vegetarian or not?', 'Yes! Nasi lemak cendawan RM 10.90 and mee goreng sayur RM 9.50.', 'menu'],
+        ],
+        'hello' => 'Hi, Kumar here. Order dah masuk dapur. Siap dalam 20 minit!'],
+    'salon' => ['label' => 'Salon or clinic', 'title' => 'Your salon', 'staff' => 'Mei Ling',
+        'gain' => 'The chat can collect the service, date, name and phone number. Your front desk only has to confirm.',
+        'qa' => [
+            ['Can book haircut this Saturday?', 'Sure! What time suits you? Share your name and phone number, and our front desk will confirm the slot.', 'booking guide'],
+            ['Hair colour how much?', 'From RM 180 for short hair and RM 260 for long hair. Would you like to book?', 'price list'],
+            ['Got parking?', 'Yes, free parking behind the shop after 6 PM.', 'FAQ'],
+        ],
+        'hello' => 'Hi, Mei Ling here. Saturday 11 AM is yours. See you!'],
+    'property' => ['label' => 'Property', 'title' => 'Your agency', 'staff' => 'Farid',
+        'gain' => 'Send new leads to the right branch and share them fairly between your salespeople.',
+        'qa' => [
+            ['How much is the 3-room unit?', '3-room units start from RM 2,100 a month. May I have your name and budget so our agent can check what is open?', 'unit list'],
+            ['Can view this weekend?', 'Viewings run on Saturday and Sunday, 10 AM to 5 PM. Which day works for you?', 'viewing FAQ'],
+            ['Deposit berapa bulan?', '2 bulan deposit dan setengah bulan utiliti. Nak aturkan viewing?', 'rental FAQ'],
+        ],
+        'hello' => 'Hi, Farid here. Saturday 2 PM is open. Meet you at the lobby?'],
+    'tuition' => ['label' => 'Tuition', 'title' => 'Your centre', 'staff' => 'Cikgu Siti',
+        'gain' => 'Fees, schedule and location are answered from your own brochure. Staff handle the serious enquiries.',
+        'qa' => [
+            ['Form 4 Maths fee?', 'Form 4 Maths is RM 120 a month for 4 classes. Would you like a trial class?', 'fee list'],
+            ['Ada kelas hujung minggu?', 'Ada, Sabtu 10 pagi dan Ahad 2 petang. Anak tingkatan berapa?', 'class schedule'],
+            ['Where is your centre?', 'First floor, two doors from the LRT station.', 'FAQ'],
+        ],
+        'hello' => 'Hi, Cikgu Siti here. I have saved a trial seat for Saturday 10 AM.'],
+];
+$demo1 = $demo['shop'];
+
 // SEO: canonical URL, share preview text, and the shared image path.
 // APP_BASE_URL is the source of truth when defined; falls back to the
 // request host so staging domains and vanity hosts render correctly.
@@ -114,7 +161,9 @@ $jsonLd = [
   <script type="application/ld+json"><?= json_encode($jsonLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
 
   <!-- Own small stylesheet: this page does not load the app's app.css. -->
+  <link rel="preload" href="/assets/fonts/gabarito-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="<?= e(asset_url('/assets/css/landing.css')) ?>">
+  <script>document.documentElement.className = 'js';</script>
   <?= pwa_head_tags() ?>
 </head>
 <body>
@@ -137,30 +186,43 @@ $jsonLd = [
 <section class="hero">
   <div class="wrap">
     <div>
-      <h1>Stop losing sales in WhatsApp</h1>
-      <p class="lede">Let your whole team answer one WhatsApp number. AI prepares answers from your own price list and FAQ, your staff close the sale, and you see every chat.</p>
+      <h1>Give your WhatsApp a whole team</h1>
+      <p class="lede">One number, and everyone can reply. AI gets the answers ready from your own price list, so fewer enquiries go cold.</p>
       <p class="actions">
         <a class="btn" href="/register.php">Set up free</a>
-        <a class="btn btn-line" href="#plans">See prices</a>
+        <a class="btn btn-line" href="#try">Try a chat</a>
       </p>
       <p class="fine">Plans from <?= e($lpStPrice) ?> <?= e($lpPer) ?> once you go live. Keep your number. No yearly contract.</p>
     </div>
 
-    <figure class="story">
+    <div class="try" id="try">
+      <fieldset class="pick js-only">
+        <legend>What do you run?</legend>
+        <?php foreach ($demo as $key => $d): ?>
+        <label><input type="radio" name="biz" value="<?= e($key) ?>" <?= $key === 'shop' ? 'checked' : '' ?>><span><?= e($d['label']) ?></span></label>
+        <?php endforeach; ?>
+      </fieldset>
       <div class="phone">
-        <div class="phone-top"><b>Customer</b><span>New enquiry</span></div>
-        <div class="chat">
-          <p class="time">10:42 PM, shop closed</p>
-          <p class="in">Hi, ada baju kurung saiz M? Boleh pos ke Penang?</p>
-          <p class="out ai"><small>AI reply, from your price list</small>Ada, saiz M ready stock, RM 89. Pos ke Penang RM 8. Nak kami simpankan satu?</p>
-          <p class="in">Boleh! Macam mana nak bayar?</p>
-          <p class="time">9:03 AM, Aina takes the chat</p>
-          <p class="out"><small>Aina, Sales</small>Selamat pagi! Saya dah simpankan. Ini cara bayar ya.</p>
-          <p class="in">Ok dah transfer</p>
+        <div class="phone-top"><b id="d-title"><?= e($demo1['title']) ?></b><span id="d-who">Nobody assigned</span></div>
+        <div class="chat" id="d-log" role="log" aria-label="Example chat" tabindex="0">
+          <p class="in"><small>Customer</small><?= e($demo1['qa'][0][0]) ?></p>
+          <p class="out draft"><small>AI draft, from your <?= e($demo1['qa'][0][2]) ?></small><?= e($demo1['qa'][0][1]) ?></p>
+        </div>
+        <div class="controls js-only">
+          <div class="mode" role="group" aria-label="Who sends the reply?">
+            <button type="button" id="m-draft" aria-pressed="true">Staff checks first</button>
+            <button type="button" id="m-auto" aria-pressed="false">AI sends by itself</button>
+          </div>
+          <p class="hint" id="d-hint">Tap a question your customer might ask</p>
+          <div class="asks" id="d-asks"></div>
+          <div class="acts">
+            <button type="button" id="d-take"><?= e($demo1['staff']) ?> takes over</button>
+            <button type="button" id="d-reset">Start again</button>
+          </div>
         </div>
       </div>
-      <figcaption>Example chat, with AI set to answer by itself</figcaption>
-    </figure>
+      <p class="caption">Example only. The replies are pre-written and the prices are made up.</p>
+    </div>
   </div>
 </section>
 
@@ -173,35 +235,42 @@ $jsonLd = [
   </ul>
 </section>
 
+<section class="yours" aria-live="polite">
+  <div class="wrap">
+    <?php foreach ($demo as $key => $d): ?>
+    <p data-gain="<?= e($key) ?>"<?= $key === 'shop' ? ' class="on"' : '' ?>><b><?= e($d['label']) ?></b> <?= e($d['gain']) ?></p>
+    <?php endforeach; ?>
+  </div>
+</section>
+
 <section id="gain" class="wrap">
-  <h2>What changes for your business</h2>
-  <div class="gains">
+  <div class="gain-head">
+    <h2>Same WhatsApp, less chaos</h2>
+    <div class="mode js-only" role="group" aria-label="Compare">
+      <button type="button" id="g-now" aria-pressed="false">Today</button>
+      <button type="button" id="g-with" aria-pressed="true">With AiServe</button>
+    </div>
+  </div>
+  <div class="gains" id="gains">
     <?php
     $gains = [
-      ['An enquiry at 10 PM waits until morning.',
-       'Customers get an answer while they are still interested',
-       'Let the AI reply by itself after hours or when the shop is busy. Your team carries on from there.'],
-      ['The business WhatsApp lives on one staff\'s phone.',
-       'The chats belong to the company',
-       'Everyone works from one inbox on one number. When someone leaves, remove their login. The customers and chats stay with you.'],
-      ['Two staff quote the same customer different prices.',
-       'One customer, one person in charge',
-       'Each chat has a name on it, so the team knows who is replying. Internal notes keep the details together.'],
-      ['Staff type "berapa harga?" answers all day.',
-       'Less typing, more selling',
-       'Replies are drafted from your price list, menu or FAQ. New staff can answer like your best one.'],
-      ['You find out about slow replies from an angry customer.',
-       'You see it before the customer complains',
-       'Check who is still waiting, how fast each person replies and what customers keep asking about.'],
-      ['Old enquiries sink to the bottom and are forgotten.',
-       'Past enquiries become repeat business',
+      ['A 10 PM enquiry waits until morning', 'Late-night questions get answers',
+       'Let the AI reply by itself after hours. Your team carries on from there.'],
+      ['Every chat lives on one staff\'s phone', 'The chats stay with the company',
+       'Everyone works in one inbox. When someone leaves, remove their login and keep the customers.'],
+      ['Two staff quote two different prices', 'One customer, one person in charge',
+       'Each chat has a name on it, so everyone knows who is replying.'],
+      ['"Berapa harga?" twenty times a day', 'Less typing, more selling',
+       'Replies are drafted from your price list, menu or FAQ, even for new staff.'],
+      ['An angry customer tells you replies are slow', 'You spot slow replies first',
+       'See who is still waiting and how fast each person replies.'],
+      ['Old enquiries sink and get forgotten', 'Old enquiries get a second chance',
        'Tag customers by what they wanted, then send that group your next offer.'],
     ];
     foreach ($gains as [$before, $title, $body]): ?>
     <article>
-      <p class="before"><?= e($before) ?></p>
-      <h3><?= e($title) ?></h3>
-      <p><?= e($body) ?></p>
+      <p class="before"><span class="sr">Today: </span><?= e($before) ?></p>
+      <div class="after"><h3><?= e($title) ?></h3><p><?= e($body) ?></p></div>
     </article>
     <?php endforeach; ?>
   </div>
@@ -210,101 +279,106 @@ $jsonLd = [
 <section class="calc">
   <div class="wrap">
     <div>
-      <h2>What are slow replies costing you?</h2>
-      <p>Put in your own numbers. The ones shown are only an example.</p>
+      <h2>What do slow replies cost you?</h2>
+      <p>Slide to your own numbers. These are only an example.</p>
       <form id="calc" onsubmit="return false">
-        <label for="c-missed">Enquiries answered late or missed each week
-          <input id="c-missed" type="number" inputmode="numeric" min="0" max="9999" value="5"></label>
-        <label for="c-buy">Out of 10 of those, how many might have bought?
-          <input id="c-buy" type="number" inputmode="numeric" min="0" max="10" value="2"></label>
-        <label for="c-order">Your average sale (<?= e($lpCur) ?>)
-          <input id="c-order" type="number" inputmode="decimal" min="0" max="999999" value="80"></label>
+        <?php
+        $sliders = [
+          ['c-missed', 'Late or missed enquiries a week', 0, 50, 1, 5, 9999],
+          ['c-buy',    'Out of 10, how many might have bought?', 0, 10, 1, 2, 10],
+          ['c-order',  'Your average sale (' . $lpCur . ')', 0, 1000, 10, 80, 999999],
+        ];
+        foreach ($sliders as [$id, $label, $min, $max, $step, $val, $cap]): ?>
+        <div class="slide">
+          <label for="<?= $id ?>"><?= e($label) ?></label>
+          <input id="<?= $id ?>" type="number" inputmode="numeric" min="<?= $min ?>" max="<?= $cap ?>" value="<?= $val ?>">
+          <input class="js-only" type="range" data-for="<?= $id ?>" aria-label="<?= e($label) ?>, slider" min="<?= $min ?>" max="<?= $max ?>" step="<?= $step ?>" value="<?= $val ?>">
+        </div>
+        <?php endforeach; ?>
       </form>
     </div>
     <div class="result" aria-live="polite">
       <p>Sales at risk each month</p>
       <p class="big"><?= e($lpCur) ?> <span id="c-lost">347</span></p>
-      <p id="c-cover" data-price="<?= e((string)$lp['bundle_price']) ?>" data-cur="<?= e($lpCur) ?>">Winning back 2 sales a month would cover the <?= e($lpBdPrice) ?> team plan.</p>
+      <p id="c-cover">Win back 2 sales a month and the <?= e($lpBdPrice) ?> team plan is covered.</p>
       <p class="fine">An estimate from your numbers, not a promise. AI usage is extra.</p>
     </div>
   </div>
 </section>
 
 <section id="how" class="wrap">
-  <h2>Start with the number you already have</h2>
+  <h2>Set up in three steps</h2>
   <ol class="steps">
-    <li><h3>Create your workspace</h3><p>Your company name, your email and a password. It is free to set up and look around.</p></li>
-    <li><h3>Link WhatsApp</h3><p>Scan a QR code from your business phone, the same way you link WhatsApp Web. New messages then arrive in your inbox.</p></li>
-    <li><h3>Add your price list and team</h3><p>Upload a PDF, Word file or FAQ for the AI to answer from. Invite your staff and choose how much the AI does by itself.</p></li>
+    <li><h3>Make your workspace</h3><p>Company name, email, password. Free to set up and look around.</p></li>
+    <li><h3>Scan the QR code</h3><p>Use your business phone, the same way you link WhatsApp Web. New messages land in your inbox.</p></li>
+    <li><h3>Add your price list and team</h3><p>Upload a PDF, Word file or FAQ, invite your staff, and choose how much the AI does.</p></li>
   </ol>
 </section>
 
-<section class="who">
+<section id="plans" class="plan-zone">
   <div class="wrap">
-    <h2>Built for businesses that sell on WhatsApp</h2>
-    <dl>
-      <div><dt>Restaurants and cafes</dt><dd>Customers order by WhatsApp or a table QR code. AI turns the message into an order your kitchen can print.</dd></div>
-      <div><dt>Shops and online sellers</dt><dd>Price, stock and postage questions get a ready answer, so staff spend their time on orders.</dd></div>
-      <div><dt>Clinics and salons</dt><dd>The chat can collect the service, date, name and phone number. Your front desk only has to confirm.</dd></div>
-      <div><dt>Property and showrooms</dt><dd>Send new leads to the right branch and share them fairly between your salespeople.</dd></div>
-      <div><dt>Tuition and services</dt><dd>Fees, schedule and location are answered from your own brochure. Staff handle the serious enquiries.</dd></div>
-      <div><dt>Several outlets</dt><dd>Each branch has its own team and leads. You compare how they perform in one report.</dd></div>
-    </dl>
+    <h2>Find your plan</h2>
+    <form class="finder js-only" id="finder" onsubmit="return false"
+          data-cur="<?= e($lpCur) ?>" data-per="<?= e($lpPer) ?>"
+          data-starter="<?= e((string)$lp['starter_price']) ?>" data-starter-seats="<?= (int)$lp['starter_seats'] ?>"
+          data-bundle="<?= e((string)$lp['bundle_price']) ?>" data-bundle-seats="<?= $lpSeats ?>"
+          data-extra="<?= e((string)$lp['extra_seat_price']) ?>">
+      <div class="slide">
+        <label for="p-staff">How many people reply?</label>
+        <output id="p-count" for="p-staff">5</output>
+        <input id="p-staff" type="range" min="1" max="30" value="5">
+      </div>
+      <label class="tick"><input type="checkbox" id="p-auto"><span>I want automatic replies and reports</span></label>
+      <label class="tick"><input type="checkbox" id="p-many"><span>I have more than one WhatsApp number</span></label>
+      <p class="answer" id="p-answer" aria-live="polite"></p>
+    </form>
+    <div class="plans">
+      <article data-plan="starter">
+        <h3>Starter</h3>
+        <p class="price"><b><?= e($lpStPrice) ?></b> <?= e($lpPer) ?></p>
+        <ul>
+          <li>Up to <?= (int)$lp['starter_seats'] ?> staff</li>
+          <li>1 WhatsApp number</li>
+          <li>Shared inbox, notes and tags</li>
+          <li>AI drafts from your price list and FAQ</li>
+          <li>Web chat for your site, with QR code</li>
+        </ul>
+        <a class="btn btn-quiet" href="/register.php?plan=starter">Set up Starter free</a>
+      </article>
+      <article data-plan="growth" class="fit">
+        <h3>Growth</h3>
+        <p class="price"><b><?= e($lpBdPrice) ?></b> <?= e($lpPer) ?></p>
+        <ul>
+          <?php if ($lpSave > 0): ?><li>Save <?= $lpSave ?>% on <?= $lpSeats ?> seats</li><?php endif; ?>
+          <li>Up to <?= $lpSeats ?> staff, <?= e($lpEffSeat) ?> each</li>
+          <li>Everything in Starter</li>
+          <li>Automatic replies and opening hours</li>
+          <li>Reports on reply speed and workload</li>
+          <li>Send chats to the right team or branch</li>
+          <li>F&amp;B ordering, switched on for you</li>
+        </ul>
+        <a class="btn btn-quiet" href="/register.php?plan=growth">Set up Growth free</a>
+      </article>
+      <article data-plan="enterprise">
+        <h3>Enterprise</h3>
+        <p class="price"><b><?= e($lpBdPrice) ?></b> + <?= e($lpExtra) ?> per extra staff</p>
+        <ul>
+          <li><?= $lpSeats ?> staff, then add as many as you need</li>
+          <li>Several WhatsApp numbers</li>
+          <li>Everything in Growth</li>
+          <li>Priority support</li>
+        </ul>
+        <a class="btn btn-quiet" href="/register.php?plan=enterprise">Set up Enterprise free</a>
+      </article>
+    </div>
+    <p class="sub">Setting up is free, and you pay once you go live. Every plan can broadcast to <?= number_format($bcFree) ?> recipients a month at no charge, or <?= number_format($bcPaid) ?> for <?= e($bcPrice) ?> a month. Before you broadcast, see <a href="#connect">which connection to use</a>. <?= e(public_ai_cost_text('short')) ?> <a href="/pricing.php">See full pricing</a></p>
   </div>
-</section>
-
-<section id="plans" class="wrap">
-  <h2>A whole team for <?= e($lpBdPrice) ?> a month</h2>
-  <p class="sub">That is <?= e($lpEffSeat) ?> per person with <?= $lpSeats ?> staff. Start free, and pay once you go live.</p>
-  <div class="plans">
-    <article>
-      <h3>Starter</h3>
-      <p class="price"><b><?= e($lpStPrice) ?></b> <?= e($lpPer) ?></p>
-      <p class="for">For a small team getting organised</p>
-      <ul>
-        <li>Up to <?= (int)$lp['starter_seats'] ?> staff</li>
-        <li>1 WhatsApp number</li>
-        <li>Shared inbox, notes and tags</li>
-        <li>AI drafts from your price list and FAQ</li>
-        <li>Web chat for your site, with QR code</li>
-      </ul>
-      <a class="btn btn-quiet" href="/register.php?plan=starter">Set up Starter free</a>
-    </article>
-    <article class="best">
-      <p class="tag"><?= $lpSave > 0 ? 'Best value, save ' . $lpSave . '%' : 'Best value' ?></p>
-      <h3>Growth</h3>
-      <p class="price"><b><?= e($lpBdPrice) ?></b> <?= e($lpPer) ?></p>
-      <p class="for">For teams that sell on WhatsApp every day</p>
-      <ul>
-        <li>Up to <?= $lpSeats ?> staff</li>
-        <li>Everything in Starter</li>
-        <li>Automatic replies and opening hours</li>
-        <li>Reports on reply speed and workload</li>
-        <li>Send chats to the right team or branch</li>
-        <li>F&amp;B ordering, switched on for you</li>
-      </ul>
-      <a class="btn" href="/register.php?plan=growth">Set up Growth free</a>
-    </article>
-    <article>
-      <h3>Enterprise</h3>
-      <p class="price"><b><?= e($lpBdPrice) ?></b> + <?= e($lpExtra) ?> per extra staff</p>
-      <p class="for">For several brands, numbers or outlets</p>
-      <ul>
-        <li><?= $lpSeats ?> staff, then add as many as you need</li>
-        <li>Several WhatsApp numbers</li>
-        <li>Everything in Growth</li>
-        <li>Priority support</li>
-      </ul>
-      <a class="btn btn-quiet" href="/register.php?plan=enterprise">Set up Enterprise free</a>
-    </article>
-  </div>
-  <p class="sub">Every plan can broadcast to <?= number_format($bcFree) ?> recipients a month at no charge, or <?= number_format($bcPaid) ?> for <?= e($bcPrice) ?> a month. Before you broadcast, see <a href="#connect">which connection to use</a>. <?= e(public_ai_cost_text('short')) ?> <a href="/pricing.php">See full pricing</a></p>
 </section>
 
 <section class="honest" id="connect">
   <div class="wrap">
     <h2>Two ways to connect WhatsApp</h2>
-    <p class="sub">Choose by how you use it. We would rather you know the difference before you start.</p>
+    <p class="sub">Know the difference before you start.</p>
     <div class="two">
       <article>
         <h3>Scan a QR code</h3>
@@ -322,7 +396,7 @@ $jsonLd = [
 </section>
 
 <section id="questions" class="wrap faq">
-  <h2>Questions owners ask</h2>
+  <h2>Good questions</h2>
   <div>
     <?php foreach ($faqs as [$q, $a]): ?>
     <details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details>
@@ -332,8 +406,8 @@ $jsonLd = [
 
 <section class="last">
   <div class="wrap">
-    <h2>Your next enquiry could come tonight</h2>
-    <p>Set up your inbox, link your number and see your own chats in it. You pay only once you go live.</p>
+    <h2>Your next customer might text tonight</h2>
+    <p>Set up free, link your number and see your own chats in one place. You pay once you go live.</p>
     <p class="actions">
       <a class="btn" href="/register.php">Set up free</a>
       <?php if ($contact['whatsapp_url'] !== ''): ?>
@@ -363,26 +437,8 @@ $jsonLd = [
 
 <?php public_whatsapp_button(); ?>
 <?php cookie_notice(); ?>
-<script>
-(function () {
-  var ids = ['c-missed', 'c-buy', 'c-order'], cover = document.getElementById('c-cover');
-  function val(id) {
-    var el = document.getElementById(id), n = parseFloat(el.value);
-    return isFinite(n) ? Math.min(Math.max(n, 0), parseFloat(el.max)) : 0;
-  }
-  function show() {
-    var order = val('c-order'), price = parseFloat(cover.dataset.price), cur = cover.dataset.cur;
-    var lost = val('c-missed') * 52 / 12 * val('c-buy') / 10 * order;
-    document.getElementById('c-lost').textContent = Math.round(lost).toLocaleString('en-MY');
-    var n = order > 0 ? Math.ceil(price / order) : 0;
-    cover.textContent = n > 0
-      ? 'Winning back ' + n + (n === 1 ? ' sale' : ' sales') + ' a month would cover the ' + cur + ' ' + price + ' team plan.'
-      : 'Add your average sale to compare it with the ' + cur + ' ' + price + ' team plan.';
-  }
-  ids.forEach(function (id) { document.getElementById(id).addEventListener('input', show); });
-  show();
-})();
-</script>
+<script type="application/json" id="demo-data"><?= json_encode($demo, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script src="<?= e(asset_url('/assets/js/landing.js')) ?>" defer></script>
 <script src="<?= e(asset_url('/assets/js/pwa.js')) ?>" defer></script>
 </body>
 </html>

@@ -1394,6 +1394,8 @@ body.img-lightbox-locked { overflow: hidden; touch-action: none; }
   scroll-behavior: smooth;
 }
 .landing-body a { color: var(--c-primary-d); }
+/* The rule above also hit buttons, leaving green words on a green button. */
+.landing-body a.btn-primary, .landing-body a.btn-primary:hover { color: #fff; }
 .btn-lg { padding: 12px 22px; font-size: 15px; border-radius: 8px; }
 
 .landing-nav {

@@ -30,7 +30,8 @@ $refundDays = (int)platform_setting('refund_window_days', '7');
   The Service is a shared inbox for managing WhatsApp customer-service conversations.
   It includes integrations with third-party messaging providers (Meta WhatsApp
   Business Cloud API, the Evolution API, and partner gateways) and optional
-  AI-assisted reply suggestions. Specific features available to your Workspace
+  AI features that draft replies and, if you turn it on, send replies by
+  themselves (see section 6). Specific features available to your Workspace
   depend on the plan you choose and the providers you connect.
 </p>
 
@@ -65,8 +66,8 @@ $refundDays = (int)platform_setting('refund_window_days', '7');
 </p>
 <p>
   You are responsible for fees charged by third parties you connect to your
-  Workspace (Meta, Anthropic for AI suggestions, your partner gateway, your
-  Evolution server hosting, etc.). The Service does not pay those fees on
+  Workspace (Meta, Anthropic or OpenAI if you connect your own AI key, your
+  partner gateway, your Evolution server hosting, etc.). The Service does not pay those fees on
   your behalf.
 </p>
 
@@ -81,9 +82,36 @@ $refundDays = (int)platform_setting('refund_window_days', '7');
 
 <h2>6. AI features</h2>
 <p>
-  When AI suggestions are enabled, message context and any knowledge-base articles
-  you upload are sent to Anthropic, PBC for processing. AI suggestions are
-  drafts only; they are not sent until a human agent reviews and confirms.
+  AI features are off until your Workspace administrator turns them on. The
+  administrator chooses the AI provider, Anthropic (Claude) or OpenAI (ChatGPT),
+  and when the AI may reply to your customers by itself:
+</p>
+<ul>
+  <li><strong>Never.</strong> The AI only writes drafts, and a person on your
+      team sends every reply.</li>
+  <li><strong>First message of a new chat.</strong> The AI answers the first
+      message, then your team takes over.</li>
+  <li><strong>Every message.</strong> The AI answers until a team member is
+      assigned to the chat.</li>
+</ul>
+<p>
+  <strong>With the second and third choices, AI replies go to your customers
+  without a person checking them first.</strong> The administrator can change
+  the choice at any time, set words that hand a chat to a person, and limit how
+  many replies the AI sends by itself each day.
+</p>
+<p>
+  If you use an automated chat flow, such as taking orders by chat, the AI also
+  reads the customer's message and can ask them a question by itself as part of
+  that flow, whichever choice you made above.
+</p>
+<p>
+  To do this, we send the AI provider the text of the chat, your AI
+  instructions, and the knowledge-base articles and product details you have
+  added. The <a href="/privacy.php">Privacy Policy</a> lists what is sent for
+  each feature.
+</p>
+<p>
   You are responsible for the accuracy, suitability, and lawfulness of any reply
   you send, including replies that originated as AI drafts.
 </p>

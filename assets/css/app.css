@@ -1826,12 +1826,14 @@ main { display: block; }   /* normalize older browsers */
 .wa-float {
   position: fixed; left: 16px; bottom: 16px; z-index: 9990;
   display: inline-flex; align-items: center; gap: 8px;
-  background: #25D366; color: #fff; text-decoration: none;
+  background: #0B7A56; color: #fff; text-decoration: none;
   padding: 10px 16px; border-radius: 999px;
   font-weight: 600; font-size: 14px;
   box-shadow: 0 6px 20px rgba(20, 30, 50, 0.22);
 }
-.wa-float:hover { background: #1ebe5b; color: #fff; }
+/* .landing-body a sets link green, which hid the words on this green button. */
+.landing-body a.wa-float, .landing-body a.wa-float:hover { color: #fff; }
+.wa-float:hover { background: #096347; color: #fff; }
 .wa-float-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 @media print { .wa-float { display: none; } }
 

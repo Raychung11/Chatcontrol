@@ -80,7 +80,7 @@ $p      = pricing_get();
 <p>
   Refunds from us do not cover charges made by third parties you connect to your
   Workspace, including Meta (WhatsApp Cloud API conversation fees), Anthropic
-  (AI suggestion tokens), Evolution server hosting, or partner gateways. Refund
+  or OpenAI (AI usage on your own AI key), Evolution server hosting, or partner gateways. Refund
   requests for those should be directed to the respective provider.
 </p>
 

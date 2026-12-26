@@ -16,7 +16,7 @@
 
 /**
  * How AI usage is billed. 'byok' = each workspace brings its own Anthropic
- * key and pays Anthropic directly (no markup). 'managed' = AiServe runs the
+ * or OpenAI key and pays them directly (no markup). 'managed' = AiServe runs the
  * AI on its own key and bills usage on the invoice at cost plus a margin
  * (see inc/ai_billing.php). Defaults to 'managed': the owner confirmed AI
  * usage is billed at cost + margin.
@@ -39,8 +39,8 @@ function public_ai_cost_text(string $form = 'short'): string
             : 'AI usage is added to your invoice at cost plus a margin.';
     }
     return $form === 'long'
-        ? 'Every workspace brings its own Anthropic API key. You pay Anthropic directly at cost, typically a few sen per AI-drafted reply. We don\'t mark it up.'
-        : 'AI usage is paid directly to Anthropic with your own API key, at cost with no markup from us.';
+        ? 'Every workspace brings its own AI key, from Anthropic (Claude) or OpenAI (ChatGPT). You pay them directly at cost, typically a few sen per AI-drafted reply. We don\'t mark it up.'
+        : 'AI usage is paid directly to Anthropic or OpenAI with your own AI key, at cost with no markup from us.';
 }
 
 /**

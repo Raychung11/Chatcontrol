@@ -39,7 +39,7 @@ $opMail= $op['email'] !== '' ? e($op['email']) : '';
       profile name as supplied by WhatsApp, and any contact-level metadata
       your team adds.</li>
   <li><strong>Activity logs</strong>: logins, assignments, message sends,
-      template uses, AI-suggestion requests, and other actions taken in the
+      template uses, AI requests and replies, and other actions taken in the
       portal.</li>
   <li><strong>Webhook events</strong>: the raw payloads delivered by your
       configured messaging provider, retained for diagnostics.</li>
@@ -54,7 +54,9 @@ $opMail= $op['email'] !== '' ? e($op['email']) : '';
 <ul>
   <li>provide and maintain the Service;</li>
   <li>route inbound WhatsApp messages to the right Workspace and agent;</li>
-  <li>generate AI reply drafts, when AI is enabled by the Workspace admin;</li>
+  <li>write AI reply drafts, send AI replies automatically, and run the other
+      AI features listed in section 4, when the Workspace admin has turned
+      them on;</li>
   <li>produce activity logs and reports requested by Workspace admins;</li>
   <li>diagnose problems (the webhook log page exposes recent payloads to
       Workspace admins);</li>
@@ -74,12 +76,32 @@ $opMail= $op['email'] !== '' ? e($op['email']) : '';
   <li><strong>Your Evolution API host</strong> or <strong>partner gateway</strong>
       — when you use those providers, messages pass through their
       infrastructure on the way to and from WhatsApp.</li>
-  <li><strong>Anthropic, PBC</strong> — when AI reply suggestions are enabled,
-      the last 20 messages of context, your system prompt, and any active
-      knowledge-base articles are sent to Anthropic's Messages API for
-      processing. Anthropic does not train models on API traffic by default
-      (see Anthropic's commercial-terms statements). Data is processed in
-      the United States.</li>
+  <li><strong>Anthropic, PBC (Claude)</strong> or <strong>OpenAI
+      (ChatGPT)</strong> — when AI is turned on, whichever of the two your
+      Workspace admin chooses. What we send depends on the feature:
+      <ul>
+        <li>reply drafts and automatic replies: up to the last 20 text messages
+            in the chat, your AI instructions, your active knowledge-base
+            articles, and products from your catalogue that match the
+            question;</li>
+        <li>handover summaries: up to 100 text messages from the chat, with the
+            names of the team members who replied;</li>
+        <li>topic reports, and learning from your team's past replies and edits:
+            samples of past customer messages and the replies to them;</li>
+        <li>translation, order taking, and finding the nearest branch: the
+            customer's message, with your menu or branch list where
+            needed;</li>
+        <li>setup and knowledge tools: the text, files, and images you give
+            them.</li>
+      </ul>
+      We do not add the customer's phone number to these requests, but anything
+      written in a message is sent as part of its text. Questions your team
+      types into the in-app Help assistant go to Anthropic, with that team
+      member's name and role. Anthropic and OpenAI each state that they do not
+      use data sent through their business APIs to train their models by
+      default. Data sent to them may be processed and stored outside Malaysia.
+      Anthropic states that it stores data in the United States and may process
+      it in the United States, Europe, Asia, and Australia.</li>
   <li><strong>Hostinger</strong> (or your own VPS provider) — hosts the portal
       application and database.</li>
 </ul>
@@ -89,7 +111,7 @@ $opMail= $op['email'] !== '' ? e($op['email']) : '';
   Workspace data is stored on the server you (or your operator) deployed the
   portal on. If you use third-party processors above, copies of relevant data
   may also be transmitted to and stored in their jurisdictions, which may
-  include the United States and European Union.
+  include the United States, Europe, Asia, and Australia.
 </p>
 
 <h2>6. Retention</h2>

@@ -42,8 +42,9 @@ $app = e(APP_NAME);
 
 <h2>4. AI-generated content</h2>
 <p>
-  When AI reply suggestions are enabled, drafts are produced by large language
-  models hosted by Anthropic, PBC. AI output may be:
+  When AI is turned on, reply drafts and automatic replies are written by large
+  language models hosted by Anthropic, PBC or OpenAI, whichever your Workspace
+  administrator chooses. AI output may be:
 </p>
 <ul>
   <li>inaccurate, incomplete, biased, or out of date;</li>
@@ -51,8 +52,10 @@ $app = e(APP_NAME);
   <li>misaligned with your knowledge base or company policy.</li>
 </ul>
 <p>
-  AI drafts are <strong>not legal, medical, financial, or other professional
-  advice</strong> and must be reviewed by a human agent before being sent. You
+  AI output is <strong>not legal, medical, financial, or other professional
+  advice</strong>. AI drafts must be reviewed by a human agent before being
+  sent. Automatic AI replies, if your Workspace administrator turns them on, are
+  sent without that review. You
   are solely responsible for the accuracy, lawfulness, and suitability of any
   reply your team sends, including replies that originated as AI drafts.
 </p>
@@ -69,6 +72,7 @@ $app = e(APP_NAME);
 <p>
   We do not guarantee any specific uptime. The Service depends on third-party
   infrastructure including your hosting provider, Meta WhatsApp, Anthropic,
+  OpenAI,
   your Evolution server, and your partner gateway. Outages at any of these
   third parties may cause the Service to be unavailable or messages to be
   delayed.

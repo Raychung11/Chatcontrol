@@ -461,7 +461,7 @@ The node calls Claude with the branch list + the customer's text and gets back a
 
 ## Common troubleshooting (top hits)
 
-- **"AI not replying"** → check /admin/ai_settings.php: is ai_enabled ON? is `ai_first_touch` or `ai_always_on` set? is the Anthropic key valid (test on /admin/knowledge.php → Save persona)? is the workspace over its monthly cap on /admin/ai_usage.php?
+- **"AI not replying"** → one chat only: open it and look for "The AI is paused in this chat" (the customer asked for a person or the team replied) → press "Turn AI back on"; an assigned chat keeps the AI quiet too. Every chat: check /admin/ai_settings.php: is ai_enabled ON? is `ai_first_touch` or `ai_always_on` set? is the Anthropic key valid (test on /admin/knowledge.php → Save persona)? is the workspace over its monthly cap on /admin/ai_usage.php?
 - **"Flow not firing"** → /admin/flows.php: status = active? entry_node_id set (visual overview shows ★ on entry)? For keyword triggers, does the customer msg contain one of the trigger_keywords? Any stuck flow_instance holding the conversation (see stuck-instance fix above)?
 - **"Broadcast stuck queued"** → cron worker for broadcasts. Check `crontab -l` on the server for `cron/broadcast_send.php`. Or /admin/broadcasts.php → row error text.
 - **"Webhook not landing"** → /admin/webhook_log.php: is there an entry with today's date? If yes, check the error_text col. If no rows, Meta/Evolution isn't hitting the URL — verify callback URL in the provider dashboard, verify webhook_token matches.

@@ -22,7 +22,7 @@ if (is_post()) {
         $firstTouch = $replyMode === 'first' ? 1 : 0;
         $alwaysOn   = $replyMode === 'every' ? 1 : 0;
     }
-    $escalation   = trim((string)($_POST['ai_escalation_phrases'] ?? ''));
+    $escalation   = mb_substr(trim((string)($_POST['ai_escalation_phrases'] ?? '')), 0, 2000);
     $dailyCap     = max(0, (int)($_POST['ai_daily_cap'] ?? 200));
     $systemPrompt = trim((string)($_POST['ai_system_prompt'] ?? ''));
     $apiKey       = trim((string)($_POST['ai_api_key'] ?? ''));
@@ -263,15 +263,19 @@ layout_start($current_user, 'AI assistant', 'ai_settings');
       </label>
       <label class="ai-option">
         <input type="radio" name="ai_reply_mode" value="every" <?= $replyModeNow === 'every' ? 'checked' : '' ?>>
-        <span><strong>Every message, until someone takes the chat</strong><small>Good for nights and busy hours. The AI stops once a team member is assigned.</small></span>
+        <span><strong>Every message, until a person takes over</strong><small>Good for nights and busy hours. The AI stops in a chat once your team replies, the chat is assigned, or the customer asks for a person.</small></span>
       </label>
     </fieldset>
 
     <div class="ai-two-col">
       <label>Words that hand the chat to a person <small class="muted">(separate with commas)</small>
-        <textarea name="ai_escalation_phrases" rows="3"
-                  placeholder="<?= e(AI_DEFAULT_ESCALATION_PHRASES) ?>"><?= e((string)($company['ai_escalation_phrases'] ?? '')) ?></textarea>
-        <small class="muted">If a customer writes any of these, the AI doesn't reply and your team handles it. Leave blank to use the list shown in grey.</small>
+        <textarea name="ai_escalation_phrases" id="ai-handover-words" rows="6" maxlength="2000"
+                  placeholder="<?= e(str_replace(',', ', ', AI_DEFAULT_ESCALATION_PHRASES)) ?>"><?= e((string)($company['ai_escalation_phrases'] ?? '')) ?></textarea>
+        <small class="muted">If a customer writes any of these, the AI goes quiet in that chat and your team is alerted. It stays quiet until someone presses "Turn AI back on" in the chat, or closes it. Leave blank to use the list shown in grey.</small>
+        <?php if (trim((string)($company['ai_escalation_phrases'] ?? '')) !== ''): ?>
+          <small class="muted">You're using your own list. Ours has English, Malay and Chinese words.
+            <button type="button" class="btn btn-sm" id="ai-handover-add" data-words="<?= e(AI_DEFAULT_ESCALATION_PHRASES) ?>">Add the ones I don't have</button></small>
+        <?php endif; ?>
       </label>
       <label>Most AI replies per day
         <input type="number" name="ai_daily_cap" min="0" max="9999" required value="<?= $cap ?>">
@@ -399,6 +403,23 @@ layout_start($current_user, 'AI assistant', 'ai_settings');
     } finally {
       btn.disabled = false;
     }
+  });
+})();
+</script>
+<script>
+// Add our handover words to the workspace's own list, skipping any it has.
+(function () {
+  const btn = document.getElementById('ai-handover-add');
+  const box = document.getElementById('ai-handover-words');
+  if (!btn || !box) return;
+  btn.addEventListener('click', function () {
+    const split = function (s) { return s.split(/[,，、;；\n]+/).map(function (w) { return w.trim(); }).filter(Boolean); };
+    const mine  = split(box.value);
+    const have  = new Set(mine.map(function (w) { return w.toLowerCase(); }));
+    box.value   = mine.concat(split(btn.dataset.words).filter(function (w) { return !have.has(w.toLowerCase()); })).join(', ');
+    btn.disabled = true;
+    btn.textContent = 'Added. Press Save to keep them';
+    box.dispatchEvent(new Event('change', { bubbles: true }));
   });
 })();
 </script>

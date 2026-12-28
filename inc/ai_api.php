@@ -17,6 +17,7 @@ require_once __DIR__ . '/knowledge_base.php';
 require_once __DIR__ . '/product_catalog.php';
 require_once __DIR__ . '/ai_billing.php';
 require_once __DIR__ . '/ai_transport.php';
+require_once __DIR__ . '/ai_handover.php';
 
 const AI_DEFAULT_MODEL  = 'claude-haiku-4-5';
 const AI_API_VERSION    = '2023-06-01';
@@ -125,9 +126,12 @@ function ai_default_system_prompt(array $company): string
  * @param array $conversation Full conversations row (used for contact name).
  * @param array $messages     Recent message rows in chronological order
  *                            (incoming = customer, outgoing/agent = us).
+ * @param bool  $handover     True for replies that go out by themselves: the
+ *                            AI then marks a reply to a customer who wants a
+ *                            person (see ai_handover_split_reply()).
  * @return array{ok:bool, suggestion?:string, error?:string, model?:string, usage?:array}
  */
-function ai_suggest_reply(array $company, array $conversation, array $messages): array
+function ai_suggest_reply(array $company, array $conversation, array $messages, bool $handover = false): array
 {
     if (!ai_is_configured($company)) {
         return ['ok' => false, 'error' => 'AI is not enabled. Configure it in Admin → AI Settings.'];
@@ -178,6 +182,9 @@ function ai_suggest_reply(array $company, array $conversation, array $messages):
         ['type' => 'text', 'text' => $systemPrompt,
          'cache_control' => ['type' => 'ephemeral']],
     ];
+    if ($handover) {
+        $systemBlocks[] = ['type' => 'text', 'text' => ai_handover_instruction()];
+    }
     if ($kb && !empty($kb['text'])) {
         $kbBlock = "You have access to the following company knowledge base. "
                  . "Use it to answer customer questions accurately. If the answer "
@@ -710,25 +717,17 @@ function ai_suggest_routing_rule(array $company, string $description, array $dep
 // =============================================================================
 
 /**
- * Default escalation phrases - if any of these appear in the customer's first
- * message, we skip auto-reply and let a human handle it. Workspaces can
- * override the list in Settings.
- */
-const AI_DEFAULT_ESCALATION_PHRASES =
-    'human,agent,manager,representative,refund,complaint,cancel,broken,scam,'
-  . 'angry,disappointed,lawsuit,legal,sue,emergency,urgent,asap';
-
-/**
  * Decide whether to auto-reply to a customer's first message and (if yes)
  * generate the reply. Does NOT send - the caller (webhook) does that.
  *
  * Guards (any failing one short-circuits with a "skipped" reason):
  *   1. ai_enabled + ai_first_touch both ON for this workspace
  *   2. AI is properly configured (API key present)
- *   3. Conversation has no assigned agent yet
+ *   3. Conversation has no assigned agent yet, and the AI isn't paused in it
+ *      (inc/ai_handover.php)
  *   4. Customer has sent exactly one message in this conversation
  *      (so we don't re-fire on the 2nd/3rd inbound)
- *   5. Customer's message doesn't contain any escalation phrase
+ *   5. Customer's message doesn't contain any handover phrase
  *   6. Workspace's daily AI-send cap not reached
  *
  * @return array{ok:bool, reply_text?:string, skipped?:string, model?:string, usage?:array, error?:string}
@@ -744,6 +743,9 @@ function ai_first_touch_decide(array $company, array $conversation, string $cust
     if (!empty($conversation['assigned_user_id'])) {
         return ['ok' => false, 'skipped' => 'assigned'];
     }
+    if (!empty($conversation['ai_paused_reason'])) {
+        return ['ok' => false, 'skipped' => 'paused_' . $conversation['ai_paused_reason']];
+    }
 
     $db = aiserve_db();
 
@@ -757,14 +759,11 @@ function ai_first_touch_decide(array $company, array $conversation, string $cust
         return ['ok' => false, 'skipped' => 'not_first_touch'];
     }
 
-    // Guard 5 - escalation phrases.
-    $rawPhrases = trim((string)($company['ai_escalation_phrases'] ?? '')) ?: AI_DEFAULT_ESCALATION_PHRASES;
-    $phrases = array_filter(array_map(fn($p) => trim(mb_strtolower($p)), explode(',', $rawPhrases)));
-    $msgLower = mb_strtolower($customerMessage);
-    foreach ($phrases as $phrase) {
-        if ($phrase !== '' && str_contains($msgLower, $phrase)) {
-            return ['ok' => false, 'skipped' => 'escalation_phrase:' . $phrase];
-        }
+    // Guard 5 - handover phrases. The webhook pauses the chat for these as
+    // the message arrives; this still holds the message back if it couldn't.
+    $phrase = ai_handover_match($company, $customerMessage);
+    if ($phrase !== null) {
+        return ['ok' => false, 'skipped' => 'escalation_phrase:' . $phrase];
     }
 
     // Guard 6 - daily cap.
@@ -786,7 +785,7 @@ function ai_first_touch_decide(array $company, array $conversation, string $cust
     $messages = [
         ['direction' => 'incoming', 'message_text' => $customerMessage],
     ];
-    $r = ai_suggest_reply($company, $conversation, $messages);
+    $r = ai_suggest_reply($company, $conversation, $messages, ai_handover_ready());
     if (!$r['ok']) {
         return ['ok' => false, 'skipped' => 'ai_error', 'error' => $r['error'] ?? 'unknown'];
     }
@@ -885,7 +884,11 @@ function ai_first_touch_handle(array $company, int $conversationId): void
             return;
         }
 
-        $reply = $decision['reply_text'];
+        [$wantsPerson, $reply] = ai_handover_split_reply((string)$decision['reply_text']);
+        if (!ai_auto_reply_may_send($company, $conversationId, 'first_touch', $wantsPerson, $reply,
+                $decision['usage'] ?? null, $decision['model'] ?? null)) {
+            return;
+        }
         $channel = channel_for_conversation($conv);
         if (!$channel) {
             log_activity((int)$company['id'], null, 'ai_first_touch_failed',
@@ -1100,8 +1103,34 @@ function send_off_hours_message(array $company, int $conversationId): void
 }
 
 /**
+ * Last check before an automatic AI reply goes out.
+ *
+ * Holds the reply back if a teammate replied or took the chat while the AI
+ * was writing. If the AI noticed that the customer wants a person, pauses
+ * the chat and alerts the team; its one closing line may still go out.
+ * A reply that isn't sent was still paid for, so it is logged as usage here.
+ */
+function ai_auto_reply_may_send(array $company, int $conversationId, string $feature, bool $wantsPerson,
+                                string $reply, ?array $usage, ?string $model): bool
+{
+    $companyId = (int)$company['id'];
+    $blocked   = ai_handover_blocked($conversationId);
+    if ($blocked === null && $wantsPerson
+        && ai_handover_pause($companyId, $conversationId, AI_PAUSE_ASKED, null, 'noticed_by_ai')) {
+        ai_handover_alert_later($conversationId);
+        ai_handover_send_alerts();
+    }
+    if ($blocked === null && $reply !== '') return true;
+
+    ai_log_usage($companyId, $conversationId, $feature, $usage, $model);
+    log_activity($companyId, null, 'ai_' . $feature . '_skipped', 'conversation', $conversationId,
+        'reason=' . ($blocked ?? 'handover_no_text'));
+    return false;
+}
+
+/**
  * Always-on AI: handle ANY customer message (not just the first), as long as
- * no human has taken the conversation. Reuses the first-touch decision
+ * no human has taken the conversation and the AI isn't paused in it. Reuses the first-touch decision
  * helper but skips the "exactly 1 inbound" guard.
  */
 function ai_always_on_handle(array $company, int $conversationId): void
@@ -1148,14 +1177,20 @@ function ai_always_on_handle(array $company, int $conversationId): void
             return;
         }
 
-        // Escalation phrases
-        $raw = trim((string)($company['ai_escalation_phrases'] ?? '')) ?: AI_DEFAULT_ESCALATION_PHRASES;
-        foreach (array_filter(array_map(fn($p) => trim(mb_strtolower($p)), explode(',', $raw))) as $phrase) {
-            if ($phrase !== '' && str_contains(mb_strtolower($lastInbound), $phrase)) {
-                log_activity((int)$company['id'], null, 'ai_always_on_skipped',
-                    'conversation', $conversationId, 'reason=escalation:' . $phrase);
-                return;
-            }
+        // Paused: the customer asked for a person, or the team has replied.
+        if (!empty($conv['ai_paused_reason'])) {
+            log_activity((int)$company['id'], null, 'ai_always_on_skipped',
+                'conversation', $conversationId, 'reason=paused_' . $conv['ai_paused_reason']);
+            return;
+        }
+
+        // Handover phrases. The webhook pauses the chat for these as the
+        // message arrives; this still holds the message back if it couldn't.
+        $phrase = ai_handover_match($company, $lastInbound);
+        if ($phrase !== null) {
+            log_activity((int)$company['id'], null, 'ai_always_on_skipped',
+                'conversation', $conversationId, 'reason=escalation:' . $phrase);
+            return;
         }
 
         // Daily cap
@@ -1183,7 +1218,7 @@ function ai_always_on_handle(array $company, int $conversationId): void
         $company['ai_model'] = ai_model_for_feature($company, 'always_on');
 
         // Call Claude with the full conversation history (so it has context).
-        $r = ai_suggest_reply($company, $conv, $history);
+        $r = ai_suggest_reply($company, $conv, $history, ai_handover_ready());
         if (!$r['ok']) {
             log_activity((int)$company['id'], null, 'ai_always_on_skipped',
                 'conversation', $conversationId, 'reason=ai_error:' . mb_substr((string)($r['error'] ?? ''), 0, 100));
@@ -1193,7 +1228,11 @@ function ai_always_on_handle(array $company, int $conversationId): void
         $channel = channel_for_conversation($conv);
         if (!$channel) return;
 
-        $reply = (string)$r['suggestion'];
+        [$wantsPerson, $reply] = ai_handover_split_reply((string)$r['suggestion']);
+        if (!ai_auto_reply_may_send($company, $conversationId, 'always_on', $wantsPerson, $reply,
+                $r['usage'] ?? null, $r['model'] ?? null)) {
+            return;
+        }
         $send  = provider_send_text($channel, (string)$conv['wa_id'], $reply);
         if (!$send['ok']) {
             log_activity((int)$company['id'], null, 'ai_always_on_failed',

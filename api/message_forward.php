@@ -18,6 +18,7 @@
 
 require_once __DIR__ . '/../inc/auth.php';
 require_once __DIR__ . '/../inc/channels.php';
+require_once __DIR__ . '/../inc/ai_handover.php';
 require_once __DIR__ . '/../inc/provider.php';
 
 $user = require_login();
@@ -189,6 +190,10 @@ try {
          SET last_message_text = ?, last_message_at = NOW()
          WHERE id = ?'
     )->execute([mb_substr($preview, 0, 500), (int)$tgt['id']]);
+
+    if ($result['ok']) {
+        ai_handover_on_staff_reply($companyId, (int)$tgt['id'], (int)$user['id'], 'forward');
+    }
 
     log_activity($companyId, (int)$user['id'], 'message_forwarded',
         'message', $srcId, 'src=' . $srcId . ' → conv=' . $targetId

@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/ai_handover.php';
 
 /**
  * Role / channel / branch visibility conditions used by the inbox list.
@@ -112,6 +113,10 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
         case 'escalated':
             $where[] = 'c.status = "escalated"';
             break;
+        case 'handover':    // the customer asked for a person and nobody has replied yet
+            $where[] = ai_handover_ready() ? 'c.ai_paused_reason = "customer_asked"' : '1 = 0';
+            $where[] = 'c.status <> "closed"';
+            break;
         case 'all':
         default:
             break;
@@ -204,6 +209,9 @@ function inbox_fetch(PDO $db, array $user, string $filter, string $search, int $
            SUM(c.status = "pending")                                AS s_pending,
            SUM(c.status = "closed")                                 AS s_closed,
            SUM(c.status = "escalated")                              AS s_escalated,
+           ' . (ai_handover_ready()
+                ? 'SUM(c.ai_paused_reason = "customer_asked" AND c.status <> "closed")'
+                : '0') . ' AS handover,
            SUM(c.last_customer_message_at IS NOT NULL
                AND (c.last_message_at IS NULL OR c.last_message_at <= c.last_customer_message_at)
                AND c.status <> "closed")                            AS awaiting,
@@ -302,6 +310,9 @@ function inbox_row_html(array $c, array $tags, string $ctxQs = ''): string
     if ($status !== 'open') {
         $html .= '<span class="ix-pill ix-pill-status ix-pill-' . e($status) . '">' . e(ucfirst($status)) . '</span>';
     }
+    if (($c['ai_paused_reason'] ?? '') === AI_PAUSE_ASKED && $status !== 'closed') {
+        $html .= '<span class="ix-pill ix-pill-handover" title="The customer asked for a person and the AI has gone quiet">Wants a person</span>';
+    }
     if ($priority === 'urgent' || $priority === 'high') {
         $html .= '<span class="ix-pill ix-pill-priority ix-pill-priority-' . e($priority) . '">'
               . ($priority === 'urgent' ? 'Urgent' : 'High priority') . '</span>';
@@ -341,7 +352,7 @@ function inbox_row_html(array $c, array $tags, string $ctxQs = ''): string
  */
 function inbox_filter_keys(): array
 {
-    return ['active', 'all', 'unread', 'awaiting', 'replied', 'mine', 'unassigned', 'open', 'pending', 'escalated', 'closed'];
+    return ['active', 'all', 'unread', 'awaiting', 'replied', 'mine', 'unassigned', 'open', 'pending', 'escalated', 'handover', 'closed'];
 }
 
 /** The view the inbox opens on: every chat that isn't closed. */
@@ -385,6 +396,7 @@ function inbox_filter_label(string $filter): string
         'open'       => 'Open',
         'pending'    => 'Pending',
         'escalated'  => 'Escalated',
+        'handover'   => 'Wants a person',
         'closed'     => 'Closed',
     ][$filter] ?? 'All open';
 }
@@ -415,6 +427,7 @@ function inbox_empty_state_html(array $ctx): string
         'open'       => ['No open chats.', 'Chats that are still in progress show up here.', '', ''],
         'pending'    => ['No pending chats.', 'Mark a chat as pending when you are waiting on the customer or a teammate.', '', ''],
         'escalated'  => ['No escalated chats.', 'Chats that need a manager show up here.', '', ''],
+        'handover'   => ['Nobody is waiting for a person.', 'When a customer asks for a person, the AI goes quiet and the chat shows up here until someone replies.', '', ''],
         'closed'     => ['No closed chats yet.', 'Chats you close are kept here.', '', ''],
         default      => ['No conversations yet.', 'When customers message your WhatsApp number, their chats show up here.', '', ''],
     };

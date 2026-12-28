@@ -7,7 +7,8 @@
  *
  * scope=chat   : &conversation_id=&after_id=
  *   -> { ok, messages_html, last_msg_id, status, unread_count,
- *        window_open, statuses:{id:status}, new_inbound:bool }
+ *        window_open, statuses:{id:status}, new_inbound:bool,
+ *        ai_banner_html, ai_banner_key }
  *
  * Read-only. No state changes (so it is safe to poll frequently).
  */
@@ -16,6 +17,7 @@ require_once __DIR__ . '/../inc/auth.php';
 require_once __DIR__ . '/../inc/inbox_query.php';
 require_once __DIR__ . '/../inc/chat_render.php';
 require_once __DIR__ . '/../inc/provider.php';
+require_once __DIR__ . '/../inc/ai_handover.php';
 
 $user = require_login();
 $db   = aiserve_db();
@@ -169,6 +171,8 @@ if ($scope === 'chat') {
     $windowOpen = !provider_enforces_24h_window($providerCtx)
         || is_within_service_window($conv['service_window_expires_at']);
 
+    $aiBanner = ai_handover_banner_html($conv, $company, $user);
+
     json_response([
         'ok'            => true,
         'messages_html' => $html,
@@ -179,6 +183,8 @@ if ($scope === 'chat') {
         'statuses'      => $statuses,
         'refresh_html'  => $refreshHtml,
         'new_inbound'   => $newInbound,
+        'ai_banner_html' => $aiBanner,
+        'ai_banner_key'  => md5($aiBanner),
         'server_time'   => time(),
     ]);
 }

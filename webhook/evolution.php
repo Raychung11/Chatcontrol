@@ -207,6 +207,8 @@ if (function_exists('fastcgi_finish_request')) {
 require_once __DIR__ . '/../inc/auto_replies.php';
 require_once __DIR__ . '/../inc/ai_api.php';
 require_once __DIR__ . '/../inc/reminders.php';
+// A customer asked for a person: tell the team first, before anything slow.
+ai_handover_send_alerts();
 foreach (evolution_touched_conversation_ids() as $cid) {
     // Payment reminders add-on: a STOP or a dispute about a reminder is
     // handled here and left for a person, so no bot answers it.
@@ -764,7 +766,11 @@ function handle_evolution_message(array $company, array $channel, array $msg, st
     }
 
     // ---- Insert message row ----
-    $senderType = $fromMe ? 'ai'       : 'customer';
+    // A message our own number sent that isn't from the inbox: typed by the
+    // team on the phone, or sent by the chatbot gateway's own AI.
+    require_once __DIR__ . '/../inc/ai_handover.php';
+    $byPerson   = $fromMe && ai_handover_typed_by_person($msg);
+    $senderType = $fromMe ? ($byPerson ? 'agent' : 'ai') : 'customer';
     $direction  = $fromMe ? 'outgoing' : 'incoming';
     $status     = $fromMe ? 'sent'     : 'received';
     $sentAt     = $fromMe ? $messageDate : null;
@@ -790,8 +796,8 @@ function handle_evolution_message(array $company, array $channel, array $msg, st
     }
     $messageId = (int)$db->lastInsertId();
 
-    $action = $fromMe ? 'ai_reply_received' : 'message_received';
-    $desc   = ($fromMe ? 'Outbound AI/bot ' : 'Inbound ') . $kind . ' ' . ($fromMe ? 'to ' : 'from ') . $waId . ' via Evolution';
+    $action = $fromMe ? ($byPerson ? 'phone_reply_received' : 'ai_reply_received') : 'message_received';
+    $desc   = ($fromMe ? ($byPerson ? 'Reply from phone ' : 'Outbound AI/bot ') : 'Inbound ') . $kind . ' ' . ($fromMe ? 'to ' : 'from ') . $waId . ' via Evolution';
     log_activity($companyId, null, $action, 'conversation', $conversationId, $desc);
 
     // Mark this conversation for first-touch auto-reply consideration only
@@ -799,9 +805,14 @@ function handle_evolution_message(array $company, array $channel, array $msg, st
     if (!$fromMe) {
         evolution_touched_conversation_ids($conversationId);
         // PWA push to the assigned agent — never blocks the ingest, all
-        // failure modes swallow inside notify_new_inbound.
-        require_once __DIR__ . '/../inc/notify.php';
-        notify_new_inbound($conversationId, $messageId);
+        // failure modes swallow inside notify_new_inbound. A customer
+        // asking for a person gets the louder handover alert instead.
+        if (!ai_handover_on_inbound($company, $conversationId, (string)$body)) {
+            require_once __DIR__ . '/../inc/notify.php';
+            notify_new_inbound($conversationId, $messageId);
+        }
+    } elseif ($byPerson) {
+        ai_handover_on_staff_reply($companyId, $conversationId, null, 'phone');
     }
     return true;
 }

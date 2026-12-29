@@ -22,6 +22,7 @@
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/channels.php';
 require_once __DIR__ . '/provider.php';
+require_once __DIR__ . '/ai_handover.php';
 
 if (!defined('FLOW_MAX_STEPS_PER_TICK')) {
     define('FLOW_MAX_STEPS_PER_TICK', 20);
@@ -967,6 +968,7 @@ function flow_engine_render(string $template, array $state): string
  */
 function flow_engine_log_outgoing_message(PDO $db, array $conv, string $text, array $result): void
 {
+    if ($result['ok']) ai_handover_flow_answered((int)$conv['id'], true);
     try {
         $ins = $db->prepare(
             'INSERT INTO messages

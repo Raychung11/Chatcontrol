@@ -32,6 +32,10 @@ function message_bubble_html(array $m): string
             $html .= '<div class="msg-sender msg-sender-ai">AI bot</div>';
         } elseif (!empty($m['sender_name'])) {
             $html .= '<div class="msg-sender">' . e($m['sender_name']) . '</div>';
+        } elseif (($m['sender_type'] ?? '') === 'agent' && empty($m['sender_user_id'])) {
+            $html .= '<div class="msg-sender">Sent from a phone</div>';
+        } elseif (($m['template_name'] ?? '') === 'handover_reply') {
+            $html .= '<div class="msg-sender">Automatic reply</div>';
         }
     }
 

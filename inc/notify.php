@@ -82,6 +82,62 @@ function notify_new_inbound(int $conversationId, int $messageId): void
     }
 }
 
+/**
+ * A customer asked for a person and the AI has gone quiet, so somebody has
+ * to answer. Goes to whoever the chat is assigned to, or everyone who can
+ * take it. Unlike a normal new message, people without phone alerts get an
+ * email even when the chat is unassigned: nobody else will reply.
+ * The caller makes sure this happens once per request for a person.
+ */
+function notify_handover(int $conversationId): void
+{
+    try {
+        $db = aiserve_db();
+        $stmt = $db->prepare(
+            'SELECT c.id, c.company_id, c.assigned_user_id, c.department_id,
+                    ct.display_name, ct.wa_id,
+                    co.name AS workspace_name
+             FROM conversations c
+             INNER JOIN contacts ct ON ct.id = c.contact_id
+             INNER JOIN companies co ON co.id = c.company_id
+             WHERE c.id = ? LIMIT 1'
+        );
+        $stmt->execute([$conversationId]);
+        $r = $stmt->fetch();
+        if (!$r) return;
+
+        $m = $db->prepare(
+            'SELECT message_type, message_text FROM messages
+             WHERE conversation_id = ? AND direction = "incoming" ORDER BY id DESC LIMIT 1'
+        );
+        $m->execute([$conversationId]);
+        $r += $m->fetch() ?: ['message_type' => 'text', 'message_text' => ''];
+
+        $userIds = (int)($r['assigned_user_id'] ?? 0) > 0
+            ? [(int)$r['assigned_user_id']]
+            : notify_eligible_agents((int)$r['company_id'], (int)($r['department_id'] ?? 0));
+
+        foreach ($userIds as $userId) {
+            if (notify_user_viewing($userId, $conversationId)) continue;
+            $sent = 0;
+            if (notify_active_subscription_count($userId) > 0) {
+                $sent = push_send_to_user($userId, [
+                    'title' => '🙋 Wants a person: ' . notify_title($r),
+                    'body'  => notify_message_preview((string)$r['message_type'], (string)$r['message_text']),
+                    'url'   => '/inbox/chat.php?id=' . $conversationId,
+                    // Its own tag, so the next ordinary message doesn't replace it.
+                    'tag'   => 'handover-' . $conversationId,
+                ]);
+            }
+            if ($sent > 0 || notify_send_email_fallback($userId, $r, true)) {
+                notify_log_dispatch($userId, $conversationId, 'handover');
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[AiServe notify_handover] ' . $e->getMessage());
+    }
+}
+
 // -----------------------------------------------------------------
 // Per-user dispatch — push first, email fallback second
 // -----------------------------------------------------------------
@@ -227,7 +283,7 @@ function notify_active_subscription_count(int $userId): int
 // Email fallback body — short, actionable, links straight in
 // -----------------------------------------------------------------
 
-function notify_send_email_fallback(int $userId, array $r): bool
+function notify_send_email_fallback(int $userId, array $r, bool $handover = false): bool
 {
     $db = aiserve_db();
     $u = $db->prepare('SELECT email, name FROM users WHERE id = ? LIMIT 1');
@@ -245,8 +301,12 @@ function notify_send_email_fallback(int $userId, array $r): bool
         : 'https://inbox.aiserve.my';
     $link    = $base . '/inbox/chat.php?id=' . (int)$r['id'];
 
-    $subject = '💬 ' . $sender . ' — ' . mb_substr($preview, 0, 60);
-    $body    = "New WhatsApp message from " . $sender . ".\n\n"
+    $subject = $handover
+             ? '🙋 ' . $sender . ' wants a person'
+             : '💬 ' . $sender . ' — ' . mb_substr($preview, 0, 60);
+    $body    = ($handover
+                ? $sender . " asked for a person on WhatsApp. The AI has stopped replying in this chat, so it needs one of your team.\n\n"
+                : "New WhatsApp message from " . $sender . ".\n\n")
              . $preview . "\n\n"
              . "Reply here: " . $link . "\n\n"
              . "— " . (string)$r['workspace_name'] . " (AiServe Inbox)\n\n"

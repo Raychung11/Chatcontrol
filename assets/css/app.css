@@ -683,6 +683,7 @@ textarea { resize: vertical; }
 .ix-pill-pending   { background: var(--color-info-bg);    color: var(--color-info);    border-color: rgba(37,99,235,0.18); }
 .ix-pill-closed    { background: var(--color-neutral-bg); color: var(--color-neutral); }
 .ix-pill-escalated { background: var(--color-danger-bg);  color: var(--color-danger);  border-color: rgba(217,83,79,0.22); }
+.ix-pill-handover  { background: var(--color-danger-bg); color: var(--color-danger); border-color: rgba(217,83,79,0.22); text-transform: none; letter-spacing: 0; }
 .ix-pill-awaiting  {
   background: var(--color-awaiting-bg);
   color: var(--color-awaiting);
@@ -909,16 +910,23 @@ textarea { resize: vertical; }
    Purple gradient matches the ai-draft panel + the 🤖 sender chip so
    agents can pattern-match "purple = AI" at a glance. */
 .ai-takeover-banner {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   background: linear-gradient(180deg, #f7f3ff 0%, #efe9ff 100%);
   border: 1px solid #d6c8f5; border-radius: 8px;
   padding: 10px 14px; margin: 0 0 8px;
 }
 .ai-takeover-banner .ai-takeover-icon { font-size: 22px; line-height: 1; }
-.ai-takeover-banner .ai-takeover-text { flex: 1; color: #5a2eaa; font-size: 13px; }
+.ai-takeover-banner .ai-takeover-text { flex: 1 1 200px; color: #5a2eaa; font-size: 13px; }
 .ai-takeover-banner .ai-takeover-text strong { color: #4a1e94; }
 .ai-takeover-banner .ai-takeover-text .muted { display: block; margin-top: 2px; color: #7c60c4; }
 .ai-takeover-banner button { white-space: nowrap; }
+/* The AI has stepped back: amber while the customer waits for a person,
+   grey once the team has replied. */
+.ai-takeover-banner.is-asked  { background: var(--color-awaiting-bg); border-color: var(--color-awaiting-border); }
+.ai-takeover-banner.is-paused { background: var(--color-surface-3);   border-color: var(--color-border); }
+.ai-takeover-banner.is-asked  :is(.ai-takeover-icon, .ai-takeover-text, strong) { color: var(--color-awaiting); }
+.ai-takeover-banner.is-paused :is(.ai-takeover-icon, .ai-takeover-text, strong) { color: var(--color-text); }
+.ai-takeover-banner:is(.is-asked, .is-paused) .ai-takeover-text .muted { color: var(--color-text-muted); }
 
 /* AI draft panel above the composer */
 .ai-draft {

@@ -114,11 +114,15 @@ if (function_exists('fastcgi_finish_request')) {
 // short-circuit when the workspace has it disabled.
 require_once __DIR__ . '/../inc/ai_api.php';
 require_once __DIR__ . '/../inc/reminders.php';
+// A customer asked for a person: tell the team first, before anything slow.
+ai_handover_send_alerts();
 foreach (webhook_touched_conversation_ids() as $cid) {
     // Payment reminders add-on: STOP / dispute replies go to a person.
     if (reminders_handle_inbound($company, $cid)) continue;
     inbound_automation_handle($company, $cid);
 }
+// Then one short line to a customer who asked, unless something above answered.
+ai_handover_send_replies($company);
 
 // =============================================================
 // Functions
@@ -367,8 +371,12 @@ function handle_incoming_message(array $company, array $channel, array $value, a
     // PWA push to the assigned agent (fire-and-forget — never blocks
     // the ingest). Text/media/sticker all handled uniformly by the
     // helper which builds an appropriate preview.
-    require_once __DIR__ . '/../inc/notify.php';
-    notify_new_inbound($conversationId, $msgRowId);
+    // A customer asking for a person gets the louder handover alert instead.
+    require_once __DIR__ . '/../inc/ai_handover.php';
+    if (!ai_handover_on_inbound($company, $conversationId, (string)$body, $msgRowId)) {
+        require_once __DIR__ . '/../inc/notify.php';
+        notify_new_inbound($conversationId, $msgRowId);
+    }
 
     // Best-effort inbound media download (synchronous; small files, short timeout).
     // Skip stickers by default so a busy customer's endless emoji spam does

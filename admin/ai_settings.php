@@ -22,7 +22,7 @@ if (is_post()) {
         $firstTouch = $replyMode === 'first' ? 1 : 0;
         $alwaysOn   = $replyMode === 'every' ? 1 : 0;
     }
-    $escalation   = trim((string)($_POST['ai_escalation_phrases'] ?? ''));
+    $escalation   = mb_substr(trim((string)($_POST['ai_escalation_phrases'] ?? '')), 0, 2000);
     $dailyCap     = max(0, (int)($_POST['ai_daily_cap'] ?? 200));
     $systemPrompt = trim((string)($_POST['ai_system_prompt'] ?? ''));
     $apiKey       = trim((string)($_POST['ai_api_key'] ?? ''));
@@ -99,6 +99,15 @@ if (is_post()) {
            ->execute([$openaiKey ?: null, $companyId]);
     } elseif (trim((string)($_POST['ai_openai_key'] ?? '')) !== '') {
         $err = 'The OpenAI key wasn\'t saved: the server needs one database update first (sql/migration_phase68.sql).';
+    }
+
+    // These arrive with sql/migration_phase69.sql.
+    if (array_key_exists('ai_handover_reply', $prevRow)) {
+        $db->prepare('UPDATE companies SET ai_handover_reply_on = ?, ai_handover_reply = ? WHERE id = ?')->execute([
+            !empty($_POST['ai_handover_reply_on']) ? 1 : 0,
+            mb_substr(trim((string)($_POST['ai_handover_reply'] ?? '')), 0, 500) ?: null,
+            $companyId,
+        ]);
     }
 
     log_activity($companyId, (int)$current_user['id'], 'ai_settings_updated', 'company', $companyId,
@@ -263,15 +272,19 @@ layout_start($current_user, 'AI assistant', 'ai_settings');
       </label>
       <label class="ai-option">
         <input type="radio" name="ai_reply_mode" value="every" <?= $replyModeNow === 'every' ? 'checked' : '' ?>>
-        <span><strong>Every message, until someone takes the chat</strong><small>Good for nights and busy hours. The AI stops once a team member is assigned.</small></span>
+        <span><strong>Every message, until a person takes over</strong><small>Good for nights and busy hours. The AI stops in a chat once your team replies, the chat is assigned, or the customer asks for a person.</small></span>
       </label>
     </fieldset>
 
     <div class="ai-two-col">
       <label>Words that hand the chat to a person <small class="muted">(separate with commas)</small>
-        <textarea name="ai_escalation_phrases" rows="3"
-                  placeholder="<?= e(AI_DEFAULT_ESCALATION_PHRASES) ?>"><?= e((string)($company['ai_escalation_phrases'] ?? '')) ?></textarea>
-        <small class="muted">If a customer writes any of these, the AI doesn't reply and your team handles it. Leave blank to use the list shown in grey.</small>
+        <textarea name="ai_escalation_phrases" id="ai-handover-words" rows="6" maxlength="2000"
+                  placeholder="<?= e(str_replace(',', ', ', AI_DEFAULT_ESCALATION_PHRASES)) ?>"><?= e((string)($company['ai_escalation_phrases'] ?? '')) ?></textarea>
+        <small class="muted">If a customer writes any of these, the AI goes quiet in that chat and your team is alerted. It stays quiet until someone presses "Turn AI back on" in the chat, or closes it. Leave blank to use the list shown in grey.</small>
+        <?php if (trim((string)($company['ai_escalation_phrases'] ?? '')) !== ''): ?>
+          <small class="muted">You're using your own list. Ours has English, Malay and Chinese words.
+            <button type="button" class="btn btn-sm" id="ai-handover-add" data-words="<?= e(AI_DEFAULT_ESCALATION_PHRASES) ?>">Add the ones I don't have</button></small>
+        <?php endif; ?>
       </label>
       <label>Most AI replies per day
         <input type="number" name="ai_daily_cap" min="0" max="9999" required value="<?= $cap ?>">
@@ -282,6 +295,17 @@ layout_start($current_user, 'AI assistant', 'ai_settings');
         </span>
       </label>
     </div>
+
+    <?php if (array_key_exists('ai_handover_reply', $company)): ?>
+      <label class="ai-switch">
+        <input type="checkbox" name="ai_handover_reply_on" value="1" <?= !empty($company['ai_handover_reply_on']) ? 'checked' : '' ?>>
+        <span><strong>Tell the customer that your team will reply</strong><small>Sent once when one of those words stops the AI, so the customer isn't left waiting in silence. Not sent if they already got another automatic reply, or if your team has the chat.</small></span>
+      </label>
+      <label>What it says <small class="muted">(leave blank for the text shown in grey, in the customer's language)</small>
+        <textarea name="ai_handover_reply" rows="4" maxlength="500"
+                  placeholder="<?= e(implode("\n", AI_HANDOVER_REPLIES)) ?>"><?= e((string)($company['ai_handover_reply'] ?? '')) ?></textarea>
+      </label>
+    <?php endif; ?>
   </section>
 
   <section class="card ai-card">
@@ -399,6 +423,23 @@ layout_start($current_user, 'AI assistant', 'ai_settings');
     } finally {
       btn.disabled = false;
     }
+  });
+})();
+</script>
+<script>
+// Add our handover words to the workspace's own list, skipping any it has.
+(function () {
+  const btn = document.getElementById('ai-handover-add');
+  const box = document.getElementById('ai-handover-words');
+  if (!btn || !box) return;
+  btn.addEventListener('click', function () {
+    const split = function (s) { return s.split(/[,，、;；\n]+/).map(function (w) { return w.trim(); }).filter(Boolean); };
+    const mine  = split(box.value);
+    const have  = new Set(mine.map(function (w) { return w.toLowerCase(); }));
+    box.value   = mine.concat(split(btn.dataset.words).filter(function (w) { return !have.has(w.toLowerCase()); })).join(', ');
+    btn.disabled = true;
+    btn.textContent = 'Added. Press Save to keep them';
+    box.dispatchEvent(new Event('change', { bubbles: true }));
   });
 })();
 </script>

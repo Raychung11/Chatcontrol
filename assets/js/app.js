@@ -641,7 +641,7 @@
       if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
     });
   });
-  document.querySelectorAll('form.conv-action-form').forEach((form) => {
+  function bindConvAction(form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = form.querySelector('button[type="submit"]');
@@ -676,7 +676,8 @@
         form.classList.remove('is-saving');
       }
     });
-  });
+  }
+  document.querySelectorAll('form.conv-action-form').forEach(bindConvAction);
 
   // ---- Reply-window countdown (chat header) ----------------------
   // Meta allows free-text replies for 24h after the customer's last
@@ -1021,6 +1022,15 @@
             fetchAiSuggestion();
           }
         }
+      }
+
+      // The strip that says who is answering, the AI or the team. Swapped
+      // only when it changed, so a button isn't replaced mid-click.
+      const bannerSlot = document.getElementById('ai-banner-slot');
+      if (bannerSlot && data.ai_banner_key && bannerSlot.dataset.key !== data.ai_banner_key) {
+        bannerSlot.innerHTML = data.ai_banner_html;
+        bannerSlot.dataset.key = data.ai_banner_key;
+        bannerSlot.querySelectorAll('form.conv-action-form').forEach(bindConvAction);
       }
 
       // Update delivery ticks on existing outgoing bubbles

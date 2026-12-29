@@ -73,6 +73,7 @@ echo channels_stale_banner_html($companyId, 24, in_array($current_user['role'] ?
           'closed'     => ['Closed',     's_closed'],
       ];
       $moreViews = [
+          'handover'  => ['Wants a person', 'handover'],
           'unread'    => ['Awaiting reply', 'awaiting'],
           'replied'   => ['Replied',        'replied'],
           'open'      => ['Status: open',   's_open'],

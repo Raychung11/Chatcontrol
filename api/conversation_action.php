@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../inc/auth.php';
+require_once __DIR__ . '/../inc/ai_handover.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -103,8 +104,28 @@ switch ($action) {
             $upd = $db->prepare('UPDATE conversations SET status = ? WHERE id = ?');
         }
         $upd->execute([$newStatus, $conversationId]);
+        // A closed chat is dealt with, so its AI pause ends too.
+        if ($newStatus === 'closed') {
+            ai_handover_resume((int)$user['company_id'], $conversationId, (int)$user['id'], 'chat_closed');
+        }
         log_activity((int)$user['company_id'], (int)$user['id'], 'conversation_status_changed',
             'conversation', $conversationId, 'Status -> ' . $newStatus);
+        json_response(['ok' => true]);
+        break;
+
+    case 'ai_resume':
+        // "Turn AI back on". An assigned chat keeps the AI quiet as well, so
+        // there the button also unassigns, which only managers may do.
+        if (!empty($_POST['unassign']) && !empty($conv['assigned_user_id'])) {
+            if (!user_can_assign($user)) {
+                json_response(['ok' => false, 'error' => 'Only a manager can unassign this chat.'], 403);
+            }
+            $db->prepare('UPDATE conversations SET assigned_user_id = NULL WHERE id = ?')
+               ->execute([$conversationId]);
+            log_activity((int)$user['company_id'], (int)$user['id'], 'conversation_assigned',
+                'conversation', $conversationId, 'Assigned to user_id=null');
+        }
+        ai_handover_resume((int)$user['company_id'], $conversationId, (int)$user['id'], 'button');
         json_response(['ok' => true]);
         break;
 

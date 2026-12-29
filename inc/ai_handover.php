@@ -8,7 +8,9 @@
  *   customer_asked  The customer asked for a person: one of the workspace's
  *                   handover words, or the AI itself noticed (for example
  *                   the customer said yes to its offer of a person). The
- *                   team is alerted once. Ends when someone replies.
+ *                   team is alerted once, and the customer gets one short
+ *                   automatic line so they aren't left with silence. Ends
+ *                   when someone replies.
  *   staff_replied   Someone on the team replied, from the inbox or from the
  *                   phone the number is on.
  *
@@ -45,6 +47,20 @@ const AI_DEFAULT_ESCALATION_PHRASES =
   . 'bayaran balik,pulangkan duit,batal,rosak,tipu,penipu,marah,kecewa,peguam,saman,kecemasan,'
   . '真人,转人工,轉人工,找人工,人工客服,人工服务,人工服務,找客服,经理,經理,投诉,投訴,'
   . '退款,退钱,退錢,取消,坏了,壞了,骗子,騙子,诈骗,詐騙,生气,生氣,失望,律师,律師,紧急,緊急';
+
+/**
+ * What the customer gets when one of those words pauses the AI, in the
+ * language they wrote. A workspace can save its own text instead, or switch
+ * this off (companies.ai_handover_reply, ai_handover_reply_on).
+ */
+const AI_HANDOVER_REPLIES = [
+    'en' => 'Thanks for your message. Our team will reply to you here.',
+    'ms' => 'Terima kasih atas mesej anda. Pasukan kami akan membalas anda di sini.',
+    'zh' => '感谢您的留言，我们的团队会在这里回复您。',
+];
+
+/** Kept on the message row, so the closed message isn't mistaken for sent. */
+const AI_HANDOVER_REPLY_TAG = 'handover_reply';
 
 // ---------------------------------------------------------------------
 // Matching the customer's words
@@ -180,13 +196,16 @@ function ai_handover_blocked(int $conversationId): ?string
  * will get the handover alert, so the caller can leave out the ordinary
  * "new message" one.
  */
-function ai_handover_on_inbound(array $company, int $conversationId, string $text): bool
+function ai_handover_on_inbound(array $company, int $conversationId, string $text, int $messageId): bool
 {
     if (!ai_auto_reply_on($company)) return false;
     $phrase = ai_handover_match($company, $text);
     if ($phrase === null) return false;
+    // Someone already has this chat: they are answering, so no automatic line.
+    $teamHasIt = ai_handover_blocked($conversationId) !== null;
     if (!ai_handover_pause((int)$company['id'], $conversationId, AI_PAUSE_ASKED, null, 'word=' . $phrase)) return false;
     ai_handover_alert_later($conversationId);
+    if (!$teamHasIt) ai_handover_reply_later($conversationId, $messageId);
     return true;
 }
 
@@ -286,6 +305,128 @@ function ai_handover_send_alerts(): void
     foreach (ai_handover_alert_later(null) as $cid) {
         require_once __DIR__ . '/notify.php';
         notify_handover($cid);
+    }
+}
+
+// ---------------------------------------------------------------------
+// The customer's one automatic line
+// ---------------------------------------------------------------------
+
+/**
+ * 'en', 'ms' or 'zh', from what the customer wrote, newest message first.
+ * One word like "urgent" says nothing about the language, so then the
+ * messages before it decide.
+ */
+function ai_handover_language(array $texts): string
+{
+    $malay = 'saya|awak|kami|nak|tak|tidak|boleh|dengan|dgn|bila|macam|kenapa|mana|tolong|belum|sudah|duit|barang'
+           . '|orang|yang|untuk|jangan|mahu|cakap|manusia|ejen|wakil|pengurus|aduan|komplen|bayaran|pulangkan'
+           . '|batal|batalkan|rosak|tipu|penipu|marah|kecewa|peguam|saman|kecemasan|terima|kasih|berapa|harga';
+    foreach ($texts as $t) {
+        $t = mb_strtolower((string)$t);
+        if (preg_match('/\p{Han}/u', $t)) return 'zh';
+        if (preg_match('/(?<!\p{L})(?:' . $malay . ')(?!\p{L})/u', $t)) return 'ms';
+        if (preg_match_all('/[a-z]{2,}/', $t) >= 4) return 'en';
+    }
+    return 'en';
+}
+
+/** The text to send, or '' when the workspace switched it off. */
+function ai_handover_reply_text(array $company, array $customerTexts): string
+{
+    if ((int)($company['ai_handover_reply_on'] ?? 1) !== 1) return '';
+    $own = trim((string)($company['ai_handover_reply'] ?? ''));
+    return $own !== '' ? $own : AI_HANDOVER_REPLIES[ai_handover_language($customerTexts)];
+}
+
+/**
+ * Like the alerts, the line waits until the webhook has answered WhatsApp.
+ * Pass null to get and empty the waiting list: [conversation id => id of
+ * the message that asked].
+ */
+function ai_handover_reply_later(?int $conversationId, int $messageId = 0): array
+{
+    static $waiting = [];
+    if ($conversationId !== null) {
+        $waiting[$conversationId] = $messageId;
+        return [];
+    }
+    $out = $waiting;
+    $waiting = [];
+    return $out;
+}
+
+/** Flows answer before the customer's message is stored, so they report it here. */
+function ai_handover_flow_answered(int $conversationId, bool $mark = false): bool
+{
+    static $answered = [];
+    if ($mark) $answered[$conversationId] = true;
+    return isset($answered[$conversationId]);
+}
+
+/**
+ * Send the waiting lines. Called by the webhooks last, so that a customer
+ * who already got something for this message (a keyword reply, a flow, the
+ * closed message, or a teammate's own reply) doesn't get this as well.
+ *
+ * The chat stays "Awaiting reply" for the team: an automatic line is not
+ * an answer, so the conversation's last-message fields are left alone.
+ */
+function ai_handover_send_replies(array $company): void
+{
+    foreach (ai_handover_reply_later(null) as $conversationId => $messageId) {
+        try {
+            require_once __DIR__ . '/provider.php';
+            require_once __DIR__ . '/channels.php';
+            $companyId = (int)$company['id'];
+            $db = aiserve_db();
+
+            if (ai_handover_flow_answered($conversationId)) continue;
+            $o = $db->prepare(
+                'SELECT 1 FROM messages
+                 WHERE conversation_id = ? AND id > ? AND direction = "outgoing" AND status <> "failed" LIMIT 1'
+            );
+            $o->execute([$conversationId, $messageId]);
+            if ($o->fetchColumn()) continue;
+
+            $s = $db->prepare(
+                'SELECT c.*, ct.wa_id FROM conversations c
+                 INNER JOIN contacts ct ON ct.id = c.contact_id
+                 WHERE c.id = ? AND c.company_id = ? LIMIT 1'
+            );
+            $s->execute([$conversationId, $companyId]);
+            $conv = $s->fetch();
+            if (!$conv || ($conv['ai_paused_reason'] ?? '') !== AI_PAUSE_ASKED || !empty($conv['assigned_user_id'])) continue;
+
+            $t = $db->prepare(
+                'SELECT message_text FROM messages
+                 WHERE conversation_id = ? AND direction = "incoming" AND message_type = "text" AND id <= ?
+                 ORDER BY id DESC LIMIT 5'
+            );
+            $t->execute([$conversationId, $messageId]);
+            $text    = ai_handover_reply_text($company, $t->fetchAll(PDO::FETCH_COLUMN));
+            $channel = channel_for_conversation($conv);
+            if ($text === '' || !$channel) continue;
+
+            $send = provider_send_text($channel, (string)$conv['wa_id'], $text);
+            $db->prepare(
+                'INSERT INTO messages
+                    (company_id, channel_id, conversation_id, contact_id, sender_type,
+                     wa_message_id, direction, message_type, template_name, message_text,
+                     status, error_message, sent_at, created_at)
+                 VALUES (?, ?, ?, ?, "system", ?, "outgoing", "text", ?, ?, ?, ?, ?, NOW())'
+            )->execute([
+                $companyId, (int)$channel['id'], $conversationId, (int)$conv['contact_id'],
+                $send['wa_message_id'] ?? null, AI_HANDOVER_REPLY_TAG, $text,
+                $send['ok'] ? 'sent' : 'failed',
+                $send['ok'] ? null : mb_substr((string)($send['error'] ?? ''), 0, 500),
+                $send['ok'] ? date('Y-m-d H:i:s') : null,
+            ]);
+            log_activity($companyId, null, $send['ok'] ? 'handover_reply_sent' : 'handover_reply_failed',
+                'conversation', $conversationId);
+        } catch (Throwable $e) {
+            error_log('[ai_handover_send_replies] ' . $e->getMessage());
+        }
     }
 }
 

@@ -121,6 +121,8 @@ foreach (webhook_touched_conversation_ids() as $cid) {
     if (reminders_handle_inbound($company, $cid)) continue;
     inbound_automation_handle($company, $cid);
 }
+// Then one short line to a customer who asked, unless something above answered.
+ai_handover_send_replies($company);
 
 // =============================================================
 // Functions
@@ -371,7 +373,7 @@ function handle_incoming_message(array $company, array $channel, array $value, a
     // helper which builds an appropriate preview.
     // A customer asking for a person gets the louder handover alert instead.
     require_once __DIR__ . '/../inc/ai_handover.php';
-    if (!ai_handover_on_inbound($company, $conversationId, (string)$body)) {
+    if (!ai_handover_on_inbound($company, $conversationId, (string)$body, $msgRowId)) {
         require_once __DIR__ . '/../inc/notify.php';
         notify_new_inbound($conversationId, $msgRowId);
     }

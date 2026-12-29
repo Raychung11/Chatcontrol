@@ -218,6 +218,8 @@ foreach (evolution_touched_conversation_ids() as $cid) {
         inbound_automation_handle($company, $cid);
     }
 }
+// Then one short line to a customer who asked, unless something above answered.
+ai_handover_send_replies($company);
 
 // =============================================================
 // Functions
@@ -807,7 +809,7 @@ function handle_evolution_message(array $company, array $channel, array $msg, st
         // PWA push to the assigned agent — never blocks the ingest, all
         // failure modes swallow inside notify_new_inbound. A customer
         // asking for a person gets the louder handover alert instead.
-        if (!ai_handover_on_inbound($company, $conversationId, (string)$body)) {
+        if (!ai_handover_on_inbound($company, $conversationId, (string)$body, $messageId)) {
             require_once __DIR__ . '/../inc/notify.php';
             notify_new_inbound($conversationId, $messageId);
         }

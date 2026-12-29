@@ -35,6 +35,18 @@ ok(ai_handover_split_reply("Ok.\n[handover]") === [true, 'Ok.'], 'marker found a
 ok(ai_handover_split_reply('[[HANDOVER]]') === [true, ''], 'marker alone');
 ok(ai_handover_split_reply(' We are open 9 to 6. ') === [false, 'We are open 9 to 6.'], 'ordinary reply untouched');
 
+// The customer's automatic line
+$say = fn(array $t, array $c = []) => ai_handover_reply_text($c, $t);
+ok($say(['I want a refund for my last order']) === AI_HANDOVER_REPLIES['en'], 'English');
+ok($say(['nak cakap dengan orang']) === AI_HANDOVER_REPLIES['ms'] && $say(['pengurus']) === AI_HANDOVER_REPLIES['ms'], 'Malay');
+ok($say(['我要退款']) === AI_HANDOVER_REPLIES['zh'] && $say(['refund 我的钱']) === AI_HANDOVER_REPLIES['zh'], 'Chinese');
+ok($say(['urgent', 'bila nak sampai?']) === AI_HANDOVER_REPLIES['ms'] && $say(['refund!', '你好']) === AI_HANDOVER_REPLIES['zh'], 'one word: earlier messages decide');
+ok($say(['please cancel my booking today', 'boleh saya tanya']) === AI_HANDOVER_REPLIES['en'], 'a full sentence decides by itself');
+ok($say(['urgent']) === AI_HANDOVER_REPLIES['en'] && $say([]) === AI_HANDOVER_REPLIES['en'], 'unknown = English');
+ok($say(['我要退款'], ['ai_handover_reply' => 'Hold on ya']) === 'Hold on ya', 'own text wins');
+ok($say(['refund'], ['ai_handover_reply_on' => 0]) === '', 'switched off');
+foreach (AI_HANDOVER_REPLIES as $l => $r) ok(!$hit($r), 'the line itself has no handover word: ' . $l);
+
 // Typed by a person, or sent by a bot
 $m = fn(string $id, ?string $src = null) => ['key' => ['id' => $id]] + ($src === null ? [] : ['source' => $src]);
 ok(ai_handover_typed_by_person($m('x', 'android')) && ai_handover_typed_by_person($m('x', 'ios')) && ai_handover_typed_by_person($m('x', 'desktop')), 'phone or desktop app');

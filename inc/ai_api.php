@@ -916,13 +916,16 @@ function ai_first_touch_handle(array $company, int $conversationId): void
             $send['wa_message_id'], $reply,
         ]);
 
-        $db->prepare(
-            'UPDATE conversations
-             SET last_message_text  = ?,
-                 last_message_at    = NOW(),
-                 first_response_at  = COALESCE(first_response_at, NOW())
-             WHERE id = ?'
-        )->execute([mb_substr($reply, 0, 500), $conversationId]);
+        // Told that the team will reply: the chat still awaits that reply.
+        if (!$wantsPerson) {
+            $db->prepare(
+                'UPDATE conversations
+                 SET last_message_text  = ?,
+                     last_message_at    = NOW(),
+                     first_response_at  = COALESCE(first_response_at, NOW())
+                 WHERE id = ?'
+            )->execute([mb_substr($reply, 0, 500), $conversationId]);
+        }
 
         ai_first_touch_tag_conversation((int)$company['id'], $conversationId);
 
@@ -1010,9 +1013,10 @@ function off_hours_message_already_sent(int $conversationId): bool
         'SELECT COUNT(*) FROM messages
          WHERE conversation_id = ?
            AND sender_type = "system"
+           AND (template_name IS NULL OR template_name <> ?)
            AND created_at > NOW() - INTERVAL 12 HOUR'
     );
-    $stmt->execute([$conversationId]);
+    $stmt->execute([$conversationId, AI_HANDOVER_REPLY_TAG]);
     return (int)$stmt->fetchColumn() > 0;
 }
 
@@ -1119,6 +1123,12 @@ function ai_auto_reply_may_send(array $company, int $conversationId, string $fea
         && ai_handover_pause($companyId, $conversationId, AI_PAUSE_ASKED, null, 'noticed_by_ai')) {
         ai_handover_alert_later($conversationId);
         ai_handover_send_alerts();
+        if ($reply === '') {
+            // The AI wrote only the marker: the standard line goes out instead.
+            $last = aiserve_db()->prepare('SELECT MAX(id) FROM messages WHERE conversation_id = ? AND direction = "incoming"');
+            $last->execute([$conversationId]);
+            ai_handover_reply_later($conversationId, (int)$last->fetchColumn());
+        }
     }
     if ($blocked === null && $reply !== '') return true;
 
@@ -1252,13 +1262,16 @@ function ai_always_on_handle(array $company, int $conversationId): void
             $send['wa_message_id'], $reply,
         ]);
 
-        $db->prepare(
-            'UPDATE conversations
-             SET last_message_text  = ?,
-                 last_message_at    = NOW(),
-                 first_response_at  = COALESCE(first_response_at, NOW())
-             WHERE id = ?'
-        )->execute([mb_substr($reply, 0, 500), $conversationId]);
+        // Told that the team will reply: the chat still awaits that reply.
+        if (!$wantsPerson) {
+            $db->prepare(
+                'UPDATE conversations
+                 SET last_message_text  = ?,
+                     last_message_at    = NOW(),
+                     first_response_at  = COALESCE(first_response_at, NOW())
+                 WHERE id = ?'
+            )->execute([mb_substr($reply, 0, 500), $conversationId]);
+        }
 
         ai_first_touch_tag_conversation((int)$company['id'], $conversationId);
 

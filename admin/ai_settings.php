@@ -101,6 +101,15 @@ if (is_post()) {
         $err = 'The OpenAI key wasn\'t saved: the server needs one database update first (sql/migration_phase68.sql).';
     }
 
+    // These arrive with sql/migration_phase69.sql.
+    if (array_key_exists('ai_handover_reply', $prevRow)) {
+        $db->prepare('UPDATE companies SET ai_handover_reply_on = ?, ai_handover_reply = ? WHERE id = ?')->execute([
+            !empty($_POST['ai_handover_reply_on']) ? 1 : 0,
+            mb_substr(trim((string)($_POST['ai_handover_reply'] ?? '')), 0, 500) ?: null,
+            $companyId,
+        ]);
+    }
+
     log_activity($companyId, (int)$current_user['id'], 'ai_settings_updated', 'company', $companyId,
         'provider=' . $provider . ' model=' . $model);
     $msg = 'Saved.';
@@ -286,6 +295,17 @@ layout_start($current_user, 'AI assistant', 'ai_settings');
         </span>
       </label>
     </div>
+
+    <?php if (array_key_exists('ai_handover_reply', $company)): ?>
+      <label class="ai-switch">
+        <input type="checkbox" name="ai_handover_reply_on" value="1" <?= !empty($company['ai_handover_reply_on']) ? 'checked' : '' ?>>
+        <span><strong>Tell the customer that your team will reply</strong><small>Sent once when one of those words stops the AI, so the customer isn't left waiting in silence. Not sent if they already got another automatic reply, or if your team has the chat.</small></span>
+      </label>
+      <label>What it says <small class="muted">(leave blank for the text shown in grey, in the customer's language)</small>
+        <textarea name="ai_handover_reply" rows="4" maxlength="500"
+                  placeholder="<?= e(implode("\n", AI_HANDOVER_REPLIES)) ?>"><?= e((string)($company['ai_handover_reply'] ?? '')) ?></textarea>
+      </label>
+    <?php endif; ?>
   </section>
 
   <section class="card ai-card">

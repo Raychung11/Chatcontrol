@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS `companies` (
   `ai_auto_suggest`  TINYINT(1) NOT NULL DEFAULT 0,
   `ai_first_touch`         TINYINT(1) NOT NULL DEFAULT 0,
   `ai_escalation_phrases`  VARCHAR(2000) DEFAULT NULL,
+  `ai_handover_reply_on`   TINYINT(1) NOT NULL DEFAULT 1,
+  `ai_handover_reply`      VARCHAR(500) DEFAULT NULL,
   `ai_daily_cap`           INT UNSIGNED NOT NULL DEFAULT 200,
   `ai_always_on`           TINYINT(1) NOT NULL DEFAULT 0,
   `business_hours_enabled` TINYINT(1) NOT NULL DEFAULT 0,

@@ -56,6 +56,49 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 }
 
 $rawBody = file_get_contents('php://input') ?: '';
+
+// -------------------- X-Hub-Signature-256 verification --------------------
+// Meta signs every Cloud API webhook POST with your App Secret. Without
+// this check, someone who learns a channel's webhook_token could inject
+// inbound messages. The Meta webhook at webhook/meta.php has done this
+// since day one; the Cloud API webhook was the gap.
+//
+// Gradual rollout: if META_APP_SECRET is configured, signature is
+// REQUIRED for cloud_api-provider channels and any request lacking a
+// valid signature is rejected. If META_APP_SECRET is not set (legacy
+// workspaces that never configured a Meta App), we log a one-time
+// warning and pass through — so existing production traffic does not
+// start 403'ing the moment this code ships. Operators configure
+// META_APP_SECRET in config/meta_config.php (or the META_APP_SECRET
+// env var) and the enforcement turns on automatically.
+require_once __DIR__ . '/../config/meta_config.php';
+$chProvider = (string)($channel['provider'] ?? 'cloud_api');
+if ($chProvider === 'cloud_api' && defined('META_APP_SECRET') && META_APP_SECRET !== '') {
+    $provided = (string)($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+    if ($provided === '') {
+        http_response_code(403);
+        error_log('[AiServe whatsapp-webhook] Missing X-Hub-Signature-256'
+                 . ' (channel=' . (int)$channel['id'] . ')');
+        exit('Signature required.');
+    }
+    $expected = 'sha256=' . hash_hmac('sha256', $rawBody, META_APP_SECRET);
+    if (!hash_equals($expected, $provided)) {
+        http_response_code(403);
+        error_log('[AiServe whatsapp-webhook] HMAC signature mismatch'
+                 . ' (channel=' . (int)$channel['id'] . ')');
+        exit('Bad signature.');
+    }
+} elseif ($chProvider === 'cloud_api') {
+    // META_APP_SECRET not configured — log and pass through so legacy
+    // workspaces keep working. The managed-service platform admin
+    // should configure this during Phase 1A security hardening.
+    error_log('[AiServe whatsapp-webhook] META_APP_SECRET not set — HMAC'
+             . ' verification skipped (channel=' . (int)$channel['id'] . ')');
+}
+// Non-cloud_api channels (aiserve_chatbot legacy, evolution, etc.) do
+// not use X-Hub-Signature-256 and continue to authenticate solely via
+// the ?ch=<webhook_token> URL parameter checked in resolve_channel_for_webhook().
+
 $payload = json_decode($rawBody, true);
 
 $messageCount = 0;

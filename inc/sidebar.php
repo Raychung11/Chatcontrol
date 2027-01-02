@@ -82,6 +82,7 @@ $sb_groups = [
     'platform'  => ['workspaces', 'ai_billing', 'invoices',
                     'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
                     'broadcast_credits',
+                    'service_catalogue', 'service_contracts',
                     'pricing', 'legal', 'branding'],
     'support'   => ['channels_debug', 'webhook_log', 'evolution_connect'],
 ];
@@ -189,6 +190,8 @@ $sb_hasGroups = ($sb_isManager && ($fnbActive || $remindersActive)) || is_platfo
         <a href="/admin/branding.php"           class="<?= $active === 'branding'           ? 'active' : '' ?>">Branding and icon</a>
         <a href="/admin/mail_settings.php"      class="<?= $active === 'mail_settings'      ? 'active' : '' ?>">Mail settings</a>
         <a href="/admin/evolution_defaults.php" class="<?= $active === 'evolution_defaults' ? 'active' : '' ?>">WhatsApp bridge defaults</a>
+        <a href="/admin/service_catalogue.php"  class="<?= $active === 'service_catalogue'  ? 'active' : '' ?>">🎯 Service catalogue</a>
+        <a href="/admin/service_contracts.php"  class="<?= $active === 'service_contracts'  ? 'active' : '' ?>">📑 Service contracts</a>
       </details>
     <?php endif; ?>
 

@@ -149,6 +149,32 @@ function ai_handover_pause(int $companyId, int $conversationId, string $reason, 
         if ($upd->rowCount() === 0) return false;
         log_activity($companyId, $userId, 'ai_paused', 'conversation', $conversationId,
             'reason=' . $reason . ($detail !== '' ? ' ' . mb_substr($detail, 0, 150) : ''));
+
+        // Phase 1B hook: if this workspace is managed (ai_managed or
+        // full_managed_ops), open a service_case so the handover shows
+        // up in the Operations Centre queues. No-op for classic SaaS
+        // tenants — they never get cases. Best-effort: never let a
+        // case-create failure block the existing pause behaviour.
+        try {
+            $co = aiserve_db()->prepare('SELECT service_mode FROM companies WHERE id = ? LIMIT 1');
+            $co->execute([$companyId]);
+            $mode = (string)$co->fetchColumn();
+            if (in_array($mode, ['ai_managed', 'full_managed_ops'], true)
+                && file_exists(__DIR__ . '/ops_center.php')) {
+                require_once __DIR__ . '/ops_center.php';
+                case_open($companyId, $conversationId, [
+                    'escalation_reason' => $reason,
+                    'ai_summary'        => $detail !== '' ? mb_substr($detail, 0, 1000) : null,
+                    'priority'          => $reason === 'customer_asked' ? 'high' : 'normal',
+                    'category'          => 'ai_handover',
+                    'title'             => 'Handover: ' . $reason,
+                    'created_by_user_id'=> $userId ?: null,
+                ]);
+            }
+        } catch (Throwable $e) {
+            error_log('[AiServe ai_handover_pause case_open] ' . $e->getMessage());
+        }
+
         return true;
     } catch (Throwable $e) {
         error_log('[ai_handover_pause] ' . $e->getMessage());

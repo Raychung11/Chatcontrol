@@ -79,7 +79,8 @@ if (in_array($role, ['super_admin', 'manager'], true) && !empty($current_user['c
 $sb_groups = [
     'fnb'       => ['fnb_orders', 'fnb_menu', 'fnb_analytics', 'fnb_flow_debug'],
     'reminders' => ['reminders_invoices', 'reminders_settings'],
-    'platform'  => ['workspaces', 'ai_billing', 'invoices',
+    'platform'  => ['workspaces', 'coc_dashboard', 'ops_queues', 'ops_assignments',
+                    'ai_billing', 'invoices',
                     'mail_settings', 'business_info', 'broadcast_pricing', 'evolution_defaults',
                     'broadcast_credits',
                     'service_catalogue', 'service_contracts',
@@ -180,6 +181,9 @@ $sb_hasGroups = ($sb_isManager && ($fnbActive || $remindersActive)) || is_platfo
       <details class="nav-group nav-group-platform" data-group="platform"<?= $sb_openGroup('platform') ?>>
         <summary><?= ui_icon('building') ?> Platform</summary>
         <a href="/admin/workspaces.php"         class="<?= $active === 'workspaces'         ? 'active' : '' ?>">Workspaces</a>
+        <a href="/admin/coc_dashboard.php"      class="<?= $active === 'coc_dashboard'      ? 'active' : '' ?>">🎧 Operations Centre</a>
+        <a href="/admin/ops_queues.php"         class="<?= $active === 'ops_queues'         ? 'active' : '' ?>">📥 Operational queues</a>
+        <a href="/admin/ops_assignments.php"    class="<?= $active === 'ops_assignments'    ? 'active' : '' ?>">👥 Operator assignments</a>
         <a href="/admin/ai_billing.php"         class="<?= $active === 'ai_billing'         ? 'active' : '' ?>">AI billing</a>
         <a href="/admin/invoices.php"           class="<?= $active === 'invoices'           ? 'active' : '' ?>">Invoices</a>
         <a href="/admin/business_info.php"      class="<?= $active === 'business_info'      ? 'active' : '' ?>">Business info</a>
